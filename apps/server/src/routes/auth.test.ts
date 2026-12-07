@@ -132,7 +132,9 @@ describe('connexion', () => {
     expect(r.status).toBe(200);
     expect(r.json?.['wrappedPassword']).toEqual(h.material.wrappedPassword);
     expect(r.cookie).toMatch(/^__Host-journal=/);
-    expect((await h.call('GET', '/api/account', { cookie: r.cookie })).status).toBe(200);
+    const me = await h.call('GET', '/api/account', { cookie: r.cookie });
+    expect(me.status).toBe(200);
+    expect(me.json?.['wrappedRecovery']).toEqual(h.material.wrappedRecovery);
   });
 
   it("répond la même chose que l'identifiant, la clé ou le code soit faux", async () => {

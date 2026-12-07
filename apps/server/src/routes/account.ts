@@ -10,7 +10,7 @@ import { requireDevice } from '../security/session.ts';
 import { authenticate, getAccount, parseKdf, passwordMaterialSchema, throttled } from './auth.ts';
 
 // /api/account : matériel du compte (pour qu'un appareil reprenne un changement de mot de
-// passe fait ailleurs), changement de mot de passe, nouvelle clé de récupération. Chaque
+// passe fait ailleurs, et pour l'export chiffré), changement de mot de passe, nouvelle clé de récupération. Chaque
 // modification exige à nouveau la clé d'authentification actuelle et un code TOTP.
 
 const currentSchema = z.strictObject({ authKey: authKeySchema, totp: totpCodeSchema });
@@ -39,6 +39,8 @@ export function accountRoutes(deps: Deps): Hono<AppEnv> {
       salt: row.salt,
       kdf: parseKdf(row),
       wrappedPassword: JSON.parse(row.wrappedPassword) as unknown,
+      // Pour l'export chiffré, restaurable avec la clé de récupération.
+      wrappedRecovery: JSON.parse(row.wrappedRecovery) as unknown,
       deviceId: c.get('deviceId'),
     });
   });
