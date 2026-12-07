@@ -5,12 +5,15 @@ import {
   DEFAULT_KDF,
   DEFAULT_SETTINGS,
   derivePasswordKeys,
+  formatRecoveryKey,
   fromBase64Url,
   importDataKeys,
   type KdfParams,
   kdfParamsSchema,
   type PasswordMaterial,
+  passwordMaterial,
   type RecoveryMaterial,
+  recoveryMaterial,
   toBase64Url,
   unwrapDataKey,
   wrappedKeySchema,
@@ -97,6 +100,7 @@ export async function setupAccount(
       salt: prepared.password.salt,
       kdf: prepared.password.kdf,
       wrappedPassword: prepared.password.wrappedPassword,
+      wrappedRecovery: prepared.recovery.wrappedRecovery,
     },
     now,
   );
@@ -209,10 +213,12 @@ export async function hasLocalAccount(db: JournalDb): Promise<boolean> {
  * autre appareil, le déverrouillage local accepte le nouveau.
  */
 export async function refreshAccount(api: Api, db: JournalDb): Promise<void> {
-  const remote = await api.request<{ salt: string; kdf: unknown; wrappedPassword: unknown }>(
-    'GET',
-    '/api/account',
-  );
+  const remote = await api.request<{
+    salt: string;
+    kdf: unknown;
+    wrappedPassword: unknown;
+    wrappedRecovery: unknown;
+  }>('GET', '/api/account');
   const local = await getMeta(db, 'account');
   if (local === undefined) return;
   await setMeta(db, 'account', {
@@ -220,6 +226,7 @@ export async function refreshAccount(api: Api, db: JournalDb): Promise<void> {
     salt: remote.salt,
     kdf: kdfParamsSchema.parse(remote.kdf),
     wrappedPassword: wrappedKeySchema.parse(remote.wrappedPassword),
+    wrappedRecovery: wrappedKeySchema.parse(remote.wrappedRecovery),
   });
 }
 
@@ -273,4 +280,93 @@ async function initialise(
     { key: 'deviceId', value: deviceId },
   ]);
   return Journal.open(db, keys, deviceId, now);
+}
+
+/**
+ * Rouvre les octets de `data_key` avec le mot de passe actuel, pour les ré-envelopper. Renvoie
+ * aussi la clé d'authentification actuelle, que le serveur exige pour toute modification.
+ */
+async function reopen(
+  db: JournalDb,
+  argon2id: Argon2idFn,
+  password: string,
+): Promise<{ dataKey: Uint8Array<ArrayBuffer>; authKey: string; account: AccountMaterial }> {
+  const account = await getMeta(db, 'account');
+  if (account === undefined) throw new Error('aucun compte local');
+  const derived = await derivePasswordKeys(
+    argon2id,
+    password,
+    fromBase64Url(account.salt),
+    account.kdf,
+  );
+  const dataKey = await unwrapDataKey(derived.wrapKey, account.wrappedPassword, 'password');
+  return { dataKey, authKey: toBase64Url(derived.authKey), account };
+}
+
+export interface PasswordChange {
+  readonly current: string;
+  readonly next: string;
+  readonly totp: string;
+  readonly revokeOtherDevices: boolean;
+}
+
+/**
+ * Change le mot de passe : seule l'enveloppe « password » de `data_key` change, aucune donnée
+ * n'est rechiffrée. Mauvais mot de passe actuel : `UnwrapError`, avant tout appel au serveur.
+ */
+export async function changePassword(
+  api: Api,
+  db: JournalDb,
+  argon2id: Argon2idFn,
+  change: PasswordChange,
+  kdf: KdfParams = DEFAULT_KDF,
+): Promise<void> {
+  const { dataKey, authKey, account } = await reopen(db, argon2id, change.current);
+  const next = await passwordMaterial(argon2id, dataKey, change.next, kdf);
+  dataKey.fill(0);
+  await api.request('POST', '/api/account/password', {
+    current: { authKey, totp: change.totp },
+    next,
+    revokeOtherDevices: change.revokeOtherDevices,
+  });
+  await setMeta(db, 'account', {
+    ...account,
+    salt: next.salt,
+    kdf: next.kdf,
+    wrappedPassword: next.wrappedPassword,
+  });
+}
+
+/** Nouvelle clé de récupération ; l'ancienne ne rouvre plus rien. Renvoie la clé à afficher. */
+export async function regenerateRecovery(
+  api: Api,
+  db: JournalDb,
+  argon2id: Argon2idFn,
+  input: { readonly password: string; readonly totp: string },
+): Promise<string> {
+  const { dataKey, authKey, account } = await reopen(db, argon2id, input.password);
+  const next = await recoveryMaterial(dataKey);
+  dataKey.fill(0);
+  await api.request('POST', '/api/account/recovery', {
+    current: { authKey, totp: input.totp },
+    next: { recoveryAuthKey: next.recoveryAuthKey, wrappedRecovery: next.wrappedRecovery },
+  });
+  await setMeta(db, 'account', { ...account, wrappedRecovery: next.wrappedRecovery });
+  return formatRecoveryKey(next.recoveryKey);
+}
+
+export interface Device {
+  readonly id: string;
+  readonly transport: 'cookie' | 'bearer';
+  readonly createdAt: number;
+  readonly lastUsedAt: number;
+  readonly current: boolean;
+}
+
+export async function listDevices(api: Api): Promise<Device[]> {
+  return (await api.request<{ devices: Device[] }>('GET', '/api/devices')).devices;
+}
+
+export async function revokeDevice(api: Api, id: string): Promise<void> {
+  await api.request('DELETE', `/api/devices/${encodeURIComponent(id)}`);
 }

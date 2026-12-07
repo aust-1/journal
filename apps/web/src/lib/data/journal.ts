@@ -2,6 +2,7 @@ import {
   cellId,
   compareHlc,
   type DataKeys,
+  type Day,
   DEFAULT_SETTINGS,
   type Envelope,
   type FieldDefinition,
@@ -63,6 +64,15 @@ export interface JournalState {
 const conflictKey = (id: string, hlc: string): string => `${id}|${hlc}`;
 
 type Decoded = { [T in RecordType]: { type: T; payload: Payload<T> | null } }[RecordType];
+
+/** Une écriture locale : `payload` null pour une suppression. */
+export type Write = {
+  [T in RecordType]: { readonly type: T; readonly id: string; readonly payload: Payload<T> | null };
+}[RecordType];
+
+/** Les jours renseignés, sous la forme qu'attendent filtres, tri et exports. */
+export const dayList = (state: JournalState): Day[] =>
+  [...state.days].map(([date, values]) => ({ date, values }));
 
 /** Version stockée à déchiffrer : enregistrement courant ou version écartée. */
 interface Sealed {
@@ -140,13 +150,28 @@ export class Journal {
 
   /** Écrit une version locale ; `payload` null pour une suppression. */
   put<T extends RecordType>(type: T, id: string, payload: Payload<T> | null): Promise<void> {
-    return this.#serial(() => this.#put(type, id, payload));
+    return this.putMany([{ type, id, payload } as Write]);
+  }
+
+  /** Plusieurs écritures d'un coup (import, purge d'un champ, conversion) : une transaction. */
+  putMany(writes: readonly Write[]): Promise<void> {
+    return this.#serial(() => this.#write(writes));
+  }
+
+  /** Identifiant opaque de la cellule d'un jour et d'un champ. */
+  cellId(date: string, fieldId: string): Promise<string> {
+    return cellId(this.#keys, date, fieldId);
   }
 
   /** Écrit une cellule ; null l'efface (suppression synchronisée). */
-  async setCell(date: string, fieldId: string, value: NonNullable<unknown> | null): Promise<void> {
-    const id = await cellId(this.#keys, date, fieldId);
-    await this.put('cell', id, value === null ? null : { date, fieldId, value });
+  setCell(date: string, fieldId: string, value: NonNullable<unknown> | null): Promise<void> {
+    // L'identifiant est calculé dans la file : deux saisies rapides gardent leur ordre.
+    return this.#serial(async () => {
+      const id = await this.cellId(date, fieldId);
+      await this.#write([
+        { type: 'cell', id, payload: value === null ? null : { date, fieldId, value } },
+      ]);
+    });
   }
 
   saveSettings(settings: Settings): Promise<void> {
@@ -243,33 +268,48 @@ export class Journal {
       : parseHlc(stored);
   }
 
-  async #put<T extends RecordType>(type: T, id: string, payload: Payload<T> | null): Promise<void> {
+  /** Scelle chaque écriture sous sa propre horloge, puis enregistre tout en une transaction. */
+  async #write(writes: readonly Write[]): Promise<void> {
     const db = this.#db;
-    const deleted = payload === null;
-    const hlc = formatHlc(tick(await this.#clock(), this.#now()));
-    const previous = await db.records.get(id);
-    const meta = { type, id, hlc, deleted, deviceId: this.deviceId };
-    const env = await sealRecord(this.#keys, meta, payload);
-    const baseHlc = previous?.hlc ?? null;
+    let clock = await this.#clock();
+    const now = this.#now();
+    const sealed: { write: Write; hlc: string; env: Envelope }[] = [];
+    for (const write of writes) {
+      clock = tick(clock, now);
+      const hlc = formatHlc(clock);
+      const meta = { type: write.type, id: write.id, hlc, deleted: write.payload === null };
+      const env = await sealRecord<RecordType>(
+        this.#keys,
+        { ...meta, deviceId: this.deviceId },
+        write.payload,
+      );
+      sealed.push({ write, hlc, env });
+    }
     await db.transaction('rw', [db.records, db.outbox, db.meta], async () => {
-      const order = ((await getMeta(db, 'outboxOrder')) ?? 0) + 1;
-      await db.records.put({ ...meta, baseHlc, env });
-      await db.outbox.add({
-        changeId: crypto.randomUUID(),
-        order,
-        id,
-        type,
-        hlc,
-        baseHlc,
-        deleted,
-        env,
-      });
+      let order = (await getMeta(db, 'outboxOrder')) ?? 0;
+      for (const { write, hlc, env } of sealed) {
+        order += 1;
+        const { type, id } = write;
+        const deleted = write.payload === null;
+        const baseHlc = (await db.records.get(id))?.hlc ?? null;
+        await db.records.put({ type, id, hlc, deleted, deviceId: this.deviceId, baseHlc, env });
+        await db.outbox.add({
+          changeId: crypto.randomUUID(),
+          order,
+          id,
+          type,
+          hlc,
+          baseHlc,
+          deleted,
+          env,
+        });
+      }
       await db.meta.bulkPut([
-        { key: 'hlc', value: hlc },
+        { key: 'hlc', value: formatHlc(clock) },
         { key: 'outboxOrder', value: order },
       ]);
     });
-    this.#decoded.set(id, { type, payload } as Decoded);
+    for (const { type, id, payload } of writes) this.#decoded.set(id, { type, payload } as Decoded);
     this.#rebuild();
   }
 

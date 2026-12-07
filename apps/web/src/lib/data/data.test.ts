@@ -12,59 +12,12 @@ import {
   refreshAccount,
   rememberKeys,
   resume,
-  setupAccount,
   signOut,
   unlock,
 } from './account.ts';
 import { getMeta } from './db.ts';
 import { describeSync, type Scheduler, SyncEngine, type SyncStatus } from './sync.ts';
-import { PASSWORD, prepare, testServer } from './testing.ts';
-
-const FIELD = '3f2b8c1e-5a4d-4e6f-8a7b-9c0d1e2f3a4b';
-
-/** Compte créé sur le serveur de test depuis un premier appareil. */
-async function withAccount() {
-  const server = testServer();
-  const { h } = server;
-  const first = server.device();
-  const opened = await setupAccount(
-    first.api,
-    first.db,
-    {
-      invite: h.invite(),
-      identifier: '  Eliott ',
-      prepared: await prepare(),
-      totpSecret: h.totpSecret,
-      totp: h.code(),
-      deviceName: 'Chrome · Windows',
-    },
-    h.now,
-  );
-  h.advance();
-  first.setToken(opened.token);
-  const engine = (d: ReturnType<typeof server.device>, journal = opened.journal) =>
-    new SyncEngine({ db: d.db, journal, api: d.api, now: h.now });
-  return { server, h, first, opened, engine };
-}
-
-async function secondDevice(ctx: Awaited<ReturnType<typeof withAccount>>) {
-  const d = ctx.server.device();
-  const opened = await login(
-    d.api,
-    d.db,
-    argon2id,
-    {
-      identifier: 'ELIOTT',
-      password: PASSWORD,
-      totp: ctx.h.code(),
-      deviceName: 'Chrome · Android',
-    },
-    ctx.h.now,
-  );
-  ctx.h.advance();
-  d.setToken(opened.token);
-  return { ...d, opened, engine: ctx.engine(d, opened.journal) };
-}
+import { FIELD, PASSWORD, secondDevice, withAccount } from './testing.ts';
 
 describe('création du compte et connexion', () => {
   it("crée le compte, garde le matériel local, et écrit réglages et nom d'appareil", async () => {

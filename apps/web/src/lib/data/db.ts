@@ -48,6 +48,8 @@ export interface AccountMaterial {
   readonly salt: string;
   readonly kdf: KdfParams;
   readonly wrappedPassword: WrappedKey;
+  /** Pour l'export chiffré ; repris du serveur après une connexion. */
+  readonly wrappedRecovery?: WrappedKey;
 }
 
 export interface Meta {
