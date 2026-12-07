@@ -27,7 +27,7 @@ apps/server     Hono sur @hono/node-server, SQLite (better-sqlite3, WAL), Drizzl
                 Sert aussi le build statique de apps/web : un conteneur, une route.
 packages/core   logique pure sans I/O, partagée client/serveur : schémas zod, types, HLC,
                 fusion, registre des types de champs, moteur de filtres et de tri, CSV,
-                bascule du jour, enveloppes et dérivations (sur une interface WebCrypto injectée).
+                bascule du jour, enveloppes et dérivations (WebCrypto standard).
 ```
 
 Alignements sur les dépôts existants : `packageManager: pnpm@11.24.0`, `engines.node >=22`,
@@ -46,10 +46,13 @@ plus. Le Caddy partagé du VPS fait TLS et compression.
 de moins, contrôle total du cache (précache du build versionné, aucune réponse d'API mise en
 cache : les données vivent dans IndexedDB, jamais dans le Cache Storage).
 
-**`core` et la crypto** : `core` ne fait aucune I/O mais reçoit `crypto.subtle` en paramètre
-(identique dans le navigateur, la WebView et Node 22), ce qui rend les tests Vitest
-déterministes (vecteurs connus) sans simuler le navigateur. Argon2id (WASM) est injecté de la
-même façon.
+**`core` et la crypto** : `core` ne fait aucune I/O. Il utilise la globale `crypto` standard
+(WebCrypto, identique dans le navigateur, la WebView et Node ≥ 22) : l'injecter n'apportait
+rien, les tests Vitest tournant déjà sous Node sans simuler le navigateur, sur des vecteurs
+connus. Une règle ESLint (`no-restricted-globals`) y interdit les globales d'entrée/sortie
+(`document`, `fetch`, `indexedDB`, `localStorage`, `process`…). Argon2id (WASM, environ
+800 Kio) reste injecté (type `Argon2idFn`) et exposé à part sous `@journal/core/argon2id`,
+pour n'être chargé qu'au déverrouillage.
 
 ### Stockage
 
