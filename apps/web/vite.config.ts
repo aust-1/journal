@@ -12,6 +12,9 @@ export default defineConfig({
       // SPA : une seule page (index.html) que le serveur renvoie pour toute route inconnue ; le
       // même build est embarqué tel quel dans l'app Capacitor.
       adapter: adapter({ fallback: 'index.html', strict: true }),
+      // Enregistré à la main (src/lib/app/updates.svelte.ts) : une nouvelle version attend
+      // l'accord de l'utilisateur au lieu de s'activer seule.
+      serviceWorker: { register: false },
       // CSP posée en <meta> avec les empreintes des scripts de SvelteKit : aucun script inline
       // autorisé, aucune ressource externe. Les directives qu'une balise <meta> ignore
       // (frame-ancestors…) seront posées par le serveur (lot 4).
@@ -19,7 +22,9 @@ export default defineConfig({
         mode: 'hash',
         directives: {
           'default-src': ['self'],
-          'script-src': ['self'],
+          // Argon2id (libsodium) est du WebAssembly : 'wasm-unsafe-eval' en permet la compilation,
+          // sans autoriser eval() en JavaScript.
+          'script-src': ['self', 'wasm-unsafe-eval'],
           'connect-src': ['self'],
           'img-src': ['self', 'data:'],
           'style-src': ['self', 'unsafe-inline'],
@@ -33,4 +38,13 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    // Argon2id (WASM) et les dictionnaires zxcvbn : gros, mais chargés à la demande seulement.
+    chunkSizeWarningLimit: 700,
+  },
+  server: {
+    // En développement, l'API tourne à part (pnpm --filter @journal/server dev) ; même origine
+    // vue du navigateur, comme en production derrière Caddy.
+    proxy: { '/api': 'http://localhost:8080' },
+  },
 });

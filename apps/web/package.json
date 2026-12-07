@@ -6,7 +6,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p src/service-worker",
     "prepare": "svelte-kit sync",
     "test": "vitest run --coverage"
   },
@@ -33,5 +33,8 @@
     "@zxcvbn-ts/language-fr": "^4.1.3",
     "dexie": "^4.4.7",
     "uqr": "^0.1.3"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
   }
 }
