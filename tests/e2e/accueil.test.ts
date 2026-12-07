@@ -8,13 +8,21 @@ test("l'application démarre sans erreur de console ni violation de CSP", async 
   page.on('pageerror', (err) => errors.push(err.message));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('journal_');
+  await expect(page).toHaveURL('/bienvenue');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Un jour,une page.');
   expect(errors).toEqual([]);
 });
 
-test('une route inconnue est servie par la SPA, dont le routeur affiche une 404', async ({
-  page,
-}) => {
+test("sans compte sur cet appareil, toute route ramène à l'accueil", async ({ page }) => {
   await page.goto('/une/route/inconnue');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('404');
+  await expect(page).toHaveURL('/bienvenue');
+  await page.goto('/deverrouiller');
+  await expect(page).toHaveURL('/bienvenue');
+});
+
+test("les fichiers absents répondent 404, l'API n'est pas servie par la SPA", async ({
+  request,
+}) => {
+  expect((await request.get('/absent.js')).status()).toBe(404);
+  expect((await request.get('/api/health')).headers()['content-type']).toContain('json');
 });
