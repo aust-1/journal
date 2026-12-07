@@ -187,10 +187,12 @@ Détail cryptographique dans l'ADR 0002. Côté protocole :
 Capacitor (jeton dans le stockage sécurisé natif). Un XSS ne peut alors pas exfiltrer le
 jeton pour s'en servir ailleurs et plus tard ; dans la page, il pourrait de toute façon
 utiliser la `data_key` (non extractible mais utilisable). La vraie barrière contre le XSS
-reste la CSP : `default-src 'self'`, `script-src 'self'` + empreintes SvelteKit, aucun script
-inline, aucune ressource externe, `connect-src 'self'`, `frame-ancestors 'none'`,
-`base-uri 'none'`, `object-src 'none'`, `require-trusted-types-for 'script'` si Svelte le
-supporte sans dérogation (vérifié au lot 5). Le serveur accepte les deux modes ; un jeton
+reste la CSP : `default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'` + empreintes
+SvelteKit (WebAssembly d'Argon2id, sans `eval` JavaScript), aucun script inline, aucune
+ressource externe, `connect-src 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`,
+`object-src 'none'`. `require-trusted-types-for 'script'`, essayé au lot 5a, n'est pas posé :
+Svelte a sa politique, mais SvelteKit et l'enregistrement du service worker affectent des
+chaînes brutes, ce qui exigerait des politiques permissives sans gain réel. Le serveur accepte les deux modes ; un jeton
 Bearer n'est jamais accepté sous forme de cookie et inversement.
 
 ### Origines
