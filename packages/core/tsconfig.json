@@ -1,6 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
-  // Aucun type Node : `core` ne fait aucune I/O et tourne à l'identique dans le navigateur.
-  "compilerOptions": { "types": [] },
+  // Aucun type Node. La bibliothèque DOM n'est là que pour les types de WebCrypto (CryptoKey…),
+  // identiques dans le navigateur, la WebView et Node ≥ 22 ; ESLint interdit dans `core` les
+  // globales d'entrée/sortie qu'elle déclare aussi (document, fetch, indexedDB…).
+  "compilerOptions": { "types": [], "lib": ["ES2023", "DOM"] },
   "include": ["src", "vitest.config.ts"]
 }

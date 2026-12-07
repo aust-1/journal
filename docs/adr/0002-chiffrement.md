@@ -213,7 +213,7 @@ format v1 n'empêche cette opération.
 ## Tests exigés (lot 3, `packages/core`)
 
 - Vecteurs connus : HKDF-SHA-256 (RFC 5869, cas 1 à 3), HMAC-SHA-256 (RFC 4231), Argon2id
-  (RFC 9106, vecteur de référence) via l'implémentation injectée.
+  (RFC 9106, vecteur de référence) par @noble/hashes, et libsodium identique à @noble/hashes.
 - Aller-retour d'enveloppe pour chaque type ; paliers de bourrage.
 - Refus : tag altéré, nonce altéré, enveloppe déplacée sur un autre `id`, une autre `hlc`, un
   autre `type`, `deleted` basculé, `kid` inconnu.

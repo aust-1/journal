@@ -32,6 +32,18 @@ export default ts.config(
     },
   },
   {
+    // `core` est pur : aucune entrée/sortie, ni réseau, ni stockage, ni DOM.
+    files: ['packages/core/src/**/*.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['document', 'window', 'navigator', 'localStorage', 'sessionStorage', 'indexedDB']
+          .concat(['fetch', 'XMLHttpRequest', 'WebSocket', 'process', 'setTimeout', 'setInterval'])
+          .map((name) => ({ name, message: 'packages/core ne fait aucune entrée/sortie.' })),
+      ],
+    },
+  },
+  {
     files: ['**/*.svelte', '**/*.svelte.ts'],
     languageOptions: { parserOptions: { parser: ts.parser, extraFileExtensions: ['.svelte'] } },
   },

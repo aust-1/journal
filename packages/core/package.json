@@ -3,16 +3,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./argon2id": "./src/crypto/argon2id.ts"
   },
   "scripts": {
     "check": "tsc -p tsconfig.json",
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "libsodium-wrappers-sumo": "^0.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@noble/hashes": "^2.5.0",
+    "@types/libsodium-wrappers-sumo": "^0.8.2",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
