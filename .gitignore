@@ -1,0 +1,24 @@
+# Dépendances et journaux
+node_modules
+*.log
+
+# Éditeurs
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+
+# Déploiement (dépôt opt)
+.env
+.env.*
+!.env.example
+
+# SvelteKit
+.svelte-kit/
+apps/web/build/
+vite.config.ts.timestamp-*
+
+# Tests
+test-results/
+playwright-report/
+coverage/
