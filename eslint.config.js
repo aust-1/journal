@@ -12,7 +12,7 @@ export default ts.config(
       'apps/web/build/',
       'test-results/',
       'playwright-report/',
-      'coverage/',
+      '**/coverage/',
     ],
   },
   js.configs.recommended,

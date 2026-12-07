@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Aucun type Node : `core` ne fait aucune I/O et tourne à l'identique dans le navigateur.
+  "compilerOptions": { "types": [] },
+  "include": ["src", "vitest.config.ts"]
+}
