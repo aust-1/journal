@@ -108,9 +108,13 @@ export function harness(overrides: Partial<Deps> = {}) {
   const hlc = (deviceId: string, millis = now, counter = 0): string =>
     formatHlc({ millis, counter, deviceId });
 
+  /** Jeton d'initialisation, comme `create-invite`. */
+  const invite = (): string => createInvite(db, now).token;
+
   return {
     app,
     db,
+    invite,
     sqlite,
     deps,
     logs,
