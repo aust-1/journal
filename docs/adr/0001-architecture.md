@@ -55,13 +55,13 @@ même façon.
 
 **Client** : IndexedDB via Dexie, identique en web et dans la WebView. Tables :
 
-| Table       | Contenu                                                                        |
-| ----------- | ------------------------------------------------------------------------------ |
+| Table       | Contenu                                                                               |
+| ----------- | ------------------------------------------------------------------------------------- |
 | `records`   | enveloppes chiffrées telles que synchronisées (`id`, `type`, `hlc`, `deleted`, `env`) |
-| `outbox`    | changements locaux non confirmés (`change_id`, `id`, `base_hlc`, enveloppe)    |
-| `conflicts` | versions perdantes reçues du serveur, chiffrées                                |
-| `meta`      | curseur, `device_id`, état HLC, compte (sel, paramètres, `data_key` enveloppée) |
-| `keys`      | `data_key` en `CryptoKey` non extractible (si le verrouillage local est désactivé) |
+| `outbox`    | changements locaux non confirmés (`change_id`, `id`, `base_hlc`, enveloppe)           |
+| `conflicts` | versions perdantes reçues du serveur, chiffrées                                       |
+| `meta`      | curseur, `device_id`, état HLC, compte (sel, paramètres, `data_key` enveloppée)       |
+| `keys`      | `data_key` en `CryptoKey` non extractible (si le verrouillage local est désactivé)    |
 
 Les données au repos restent chiffrées ; elles sont déchiffrées en mémoire au déverrouillage
 dans un index (Svelte `$state`) sur lequel tournent filtres, tri, coloration, recherche et
@@ -73,15 +73,15 @@ affiché dans les réglages.
 inscriptible hors `tmpfs`. `scripts/backup.sh --stop` du dépôt opt le sauvegarde de façon
 cohérente sans rien ajouter côté app.
 
-| Table             | Contenu (en clair : uniquement des métadonnées)                                  |
-| ----------------- | -------------------------------------------------------------------------------- |
+| Table             | Contenu (en clair : uniquement des métadonnées)                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
 | `account`         | identifiant, sel, paramètres Argon2id versionnés, `auth_key` re-hachée, `data_key` enveloppée ×2, secret TOTP |
-| `devices`         | `id`, nom chiffré côté client, SHA-256 du jeton, création, dernière utilisation, révocation |
-| `invites`         | SHA-256 du jeton d'initialisation, expiration, date d'utilisation                |
-| `records`         | `id` opaque (PK), `type`, `hlc`, `device_id`, `deleted`, `seq` (unique, croissant), enveloppe |
-| `conflicts`       | enveloppes perdantes : `record_id`, `hlc`, `device_id`, `seq`, enveloppe         |
-| `applied_changes` | `change_id` (PK), `seq` attribué, date : idempotence de `/api/sync`              |
-| `auth_attempts`   | clé (identifiant haché, IP hachée), compteur, prochaine tentative autorisée      |
+| `devices`         | `id`, nom chiffré côté client, SHA-256 du jeton, création, dernière utilisation, révocation                   |
+| `invites`         | SHA-256 du jeton d'initialisation, expiration, date d'utilisation                                             |
+| `records`         | `id` opaque (PK), `type`, `hlc`, `device_id`, `deleted`, `seq` (unique, croissant), enveloppe                 |
+| `conflicts`       | enveloppes perdantes : `record_id`, `hlc`, `device_id`, `seq`, enveloppe                                      |
+| `applied_changes` | `change_id` (PK), `seq` attribué, date : idempotence de `/api/sync`                                           |
+| `auth_attempts`   | clé (identifiant haché, IP hachée), compteur, prochaine tentative autorisée                                   |
 
 ### Horloge et fusion
 
@@ -157,10 +157,10 @@ Détail cryptographique dans l'ADR 0002. Côté protocole :
 
 ### Jeton d'appareil côté web : le compromis
 
-| Option                                  | XSS : vol du jeton | XSS : usage dans la page | CSRF   |
-| --------------------------------------- | ------------------ | ------------------------ | ------ |
-| `Authorization: Bearer`, jeton dans IndexedDB | oui          | oui                      | non    |
-| Cookie `__Host-` `HttpOnly; Secure; SameSite=Strict` | **non** | oui                    | bloqué par `SameSite=Strict` + en-tête `X-Journal: 1` exigé |
+| Option                                               | XSS : vol du jeton | XSS : usage dans la page | CSRF                                                        |
+| ---------------------------------------------------- | ------------------ | ------------------------ | ----------------------------------------------------------- |
+| `Authorization: Bearer`, jeton dans IndexedDB        | oui                | oui                      | non                                                         |
+| Cookie `__Host-` `HttpOnly; Secure; SameSite=Strict` | **non**            | oui                      | bloqué par `SameSite=Strict` + en-tête `X-Journal: 1` exigé |
 
 **Choix retenu** : cookie `__Host-journal` sur le web, `Authorization: Bearer` sous
 Capacitor (jeton dans le stockage sécurisé natif). Un XSS ne peut alors pas exfiltrer le

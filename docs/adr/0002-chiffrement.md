@@ -14,30 +14,30 @@ métadonnées de synchronisation.
 
 ## Modèle de menace
 
-| Adversaire                                    | Capacité                                         | Résultat attendu |
-| --------------------------------------------- | ------------------------------------------------ | ---------------- |
-| Vol d'une sauvegarde (`backup.sh` : volume + `.env`) | lit SQLite et le `.env`                   | ne lit aucune donnée ; peut attaquer le mot de passe hors ligne (voir « Force du mot de passe ») |
-| VPS compromis, **passif** (lecture)           | lit la base, les journaux, le trafic déchiffré par Caddy | idem, plus les métadonnées de synchro en temps réel |
-| VPS compromis, **actif** (modifie la base et les réponses) | rejoue, retient, supprime, permute des enveloppes | ne peut ni lire, ni forger, ni déplacer une enveloppe (données associées) ; **peut** retenir ou rejouer des versions anciennes (limite, voir plus bas) |
-| VPS compromis, **actif, sert le code web**    | remplace le JavaScript de la PWA                | **peut tout lire au prochain déverrouillage dans le navigateur.** Limite structurelle de tout coffre web servi par le même serveur (Bitwarden compris). L'APK n'est pas concerné : son code est embarqué et signé. Voir « Code servi par le serveur » |
-| Réseau                                        | écoute, modifie                                  | TLS (Caddy, HSTS) ; et de toute façon que des enveloppes |
-| Appareil perdu ou volé, verrouillé            | accès au disque                                  | enveloppes chiffrées ; clé absente si le verrouillage local est actif |
-| Appareil perdu ou volé, non verrouillé        | accès au disque                                  | clé présente (non extractible sur le web, Keystore sous Android) : données lisibles via l'app. Le verrouillage local existe pour ce cas |
-| XSS / dépendance compromise                   | exécute du code dans l'origine                   | peut utiliser la clé dans la page ; ne peut pas l'extraire. Barrière : CSP stricte, aucune ressource tierce, dépendances épinglées |
+| Adversaire                                                 | Capacité                                                 | Résultat attendu                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vol d'une sauvegarde (`backup.sh` : volume + `.env`)       | lit SQLite et le `.env`                                  | ne lit aucune donnée ; peut attaquer le mot de passe hors ligne (voir « Force du mot de passe »)                                                                                                                                                      |
+| VPS compromis, **passif** (lecture)                        | lit la base, les journaux, le trafic déchiffré par Caddy | idem, plus les métadonnées de synchro en temps réel                                                                                                                                                                                                   |
+| VPS compromis, **actif** (modifie la base et les réponses) | rejoue, retient, supprime, permute des enveloppes        | ne peut ni lire, ni forger, ni déplacer une enveloppe (données associées) ; **peut** retenir ou rejouer des versions anciennes (limite, voir plus bas)                                                                                                |
+| VPS compromis, **actif, sert le code web**                 | remplace le JavaScript de la PWA                         | **peut tout lire au prochain déverrouillage dans le navigateur.** Limite structurelle de tout coffre web servi par le même serveur (Bitwarden compris). L'APK n'est pas concerné : son code est embarqué et signé. Voir « Code servi par le serveur » |
+| Réseau                                                     | écoute, modifie                                          | TLS (Caddy, HSTS) ; et de toute façon que des enveloppes                                                                                                                                                                                              |
+| Appareil perdu ou volé, verrouillé                         | accès au disque                                          | enveloppes chiffrées ; clé absente si le verrouillage local est actif                                                                                                                                                                                 |
+| Appareil perdu ou volé, non verrouillé                     | accès au disque                                          | clé présente (non extractible sur le web, Keystore sous Android) : données lisibles via l'app. Le verrouillage local existe pour ce cas                                                                                                               |
+| XSS / dépendance compromise                                | exécute du code dans l'origine                           | peut utiliser la clé dans la page ; ne peut pas l'extraire. Barrière : CSP stricte, aucune ressource tierce, dépendances épinglées                                                                                                                    |
 
 Hors périmètre : appareil compromis (logiciel espion, root), contrainte physique.
 
 ## Primitives et bibliothèques
 
-| Usage                         | Primitive              | Implémentation |
-| ----------------------------- | ---------------------- | -------------- |
-| Dérivation du mot de passe    | Argon2id               | `libsodium-wrappers-sumo` (`crypto_pwhash`, `ALG_ARGON2ID13`), WASM |
-| Dérivation de sous-clés       | HKDF-SHA-256           | WebCrypto |
-| Chiffrement, enveloppement    | AES-256-GCM, nonce aléatoire 96 bits | WebCrypto |
-| Identifiants opaques          | HMAC-SHA-256           | WebCrypto |
-| Aléa                          | `crypto.getRandomValues` | WebCrypto |
-| Re-hachage serveur de `auth_key` | Argon2id            | `@node-rs/argon2` |
-| TOTP (serveur)                | RFC 6238, SHA-1, 6 chiffres, 30 s | `otpauth` |
+| Usage                            | Primitive                            | Implémentation                                                      |
+| -------------------------------- | ------------------------------------ | ------------------------------------------------------------------- |
+| Dérivation du mot de passe       | Argon2id                             | `libsodium-wrappers-sumo` (`crypto_pwhash`, `ALG_ARGON2ID13`), WASM |
+| Dérivation de sous-clés          | HKDF-SHA-256                         | WebCrypto                                                           |
+| Chiffrement, enveloppement       | AES-256-GCM, nonce aléatoire 96 bits | WebCrypto                                                           |
+| Identifiants opaques             | HMAC-SHA-256                         | WebCrypto                                                           |
+| Aléa                             | `crypto.getRandomValues`             | WebCrypto                                                           |
+| Re-hachage serveur de `auth_key` | Argon2id                             | `@node-rs/argon2`                                                   |
+| TOTP (serveur)                   | RFC 6238, SHA-1, 6 chiffres, 30 s    | `otpauth`                                                           |
 
 **Pourquoi libsodium pour Argon2id** : c'est la seule implémentation WASM qui soit à la fois
 maintenue et issue d'un projet audité (libsodium, audit de 2017 ; l'implémentation d'Argon2 y
@@ -135,13 +135,13 @@ récupération (connecté, mot de passe + TOTP) remplace l'enveloppe « recovery
 
 ## Identifiants opaques
 
-| Enregistrement           | Identifiant                                                 |
-| ------------------------ | ----------------------------------------------------------- |
-| cellule `(date, champ)`  | `base64url(HMAC(id_key, "cell" ‖ date ‖ field_id))` tronqué à 128 bits |
-| définition de champ      | UUID v4 aléatoire                                           |
-| filtre enregistré        | UUID v4 aléatoire                                           |
-| réglages                 | `base64url(HMAC(id_key, "settings"))` tronqué à 128 bits    |
-| résolution de conflit, nom d'appareil | UUID v4 aléatoire                              |
+| Enregistrement                        | Identifiant                                                            |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| cellule `(date, champ)`               | `base64url(HMAC(id_key, "cell" ‖ date ‖ field_id))` tronqué à 128 bits |
+| définition de champ                   | UUID v4 aléatoire                                                      |
+| filtre enregistré                     | UUID v4 aléatoire                                                      |
+| réglages                              | `base64url(HMAC(id_key, "settings"))` tronqué à 128 bits               |
+| résolution de conflit, nom d'appareil | UUID v4 aléatoire                                                      |
 
 **Écart par rapport à la consigne** : la section « modèle de données » demande des UUID v7
 pour les définitions de champs ; un UUID v7 révèle sa date de création au serveur. J'utilise
@@ -168,15 +168,15 @@ L'ordre des champs vient de `position`, chiffrée, pas de l'identifiant.
 
 ## Ce qui fuit, et pourquoi c'est assumé
 
-| Fuite                                   | Pourquoi                                                    | Atténuation |
-| --------------------------------------- | ----------------------------------------------------------- | ----------- |
-| Nombre d'enregistrements par type       | `type` est en clair (nécessaire aux données associées et au client pour router le déchiffrement) | aucune en v1 ; nombre de champs ≈ déductible |
-| Tailles, au palier près                 | un chiffré a la taille de son clair                         | bourrage par paliers sur tous les types |
-| Horodatages de synchro et HLC (ms)      | nécessaires à la fusion                                     | aucune : saisir le jour même révèle *quand* j'écris, pas *quoi* ni *pour quel jour* |
-| Nombre d'appareils, leurs `device_id`, dernière utilisation | révocation                      | noms d'appareils chiffrés |
-| IP de connexion                         | réseau ; limitation de débit                                | haché dans `auth_attempts` ; journaux sans IP |
-| Identifiant de connexion, secret TOTP   | le serveur doit vérifier le second facteur                  | identifiant libre (pas forcément l'adresse mail) |
-| Qu'une cellule a été modifiée en concurrence | détection des conflits                                 | aucune |
+| Fuite                                                       | Pourquoi                                                                                         | Atténuation                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| Nombre d'enregistrements par type                           | `type` est en clair (nécessaire aux données associées et au client pour router le déchiffrement) | aucune en v1 ; nombre de champs ≈ déductible                                        |
+| Tailles, au palier près                                     | un chiffré a la taille de son clair                                                              | bourrage par paliers sur tous les types                                             |
+| Horodatages de synchro et HLC (ms)                          | nécessaires à la fusion                                                                          | aucune : saisir le jour même révèle _quand_ j'écris, pas _quoi_ ni _pour quel jour_ |
+| Nombre d'appareils, leurs `device_id`, dernière utilisation | révocation                                                                                       | noms d'appareils chiffrés                                                           |
+| IP de connexion                                             | réseau ; limitation de débit                                                                     | haché dans `auth_attempts` ; journaux sans IP                                       |
+| Identifiant de connexion, secret TOTP                       | le serveur doit vérifier le second facteur                                                       | identifiant libre (pas forcément l'adresse mail)                                    |
+| Qu'une cellule a été modifiée en concurrence                | détection des conflits                                                                           | aucune                                                                              |
 
 ## Limites face à un serveur actif
 
