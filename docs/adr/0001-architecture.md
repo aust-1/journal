@@ -1,6 +1,6 @@
 # ADR 0001 : architecture
 
-- Statut : proposé (en attente de validation)
+- Statut : accepté (2026-12-07)
 - Date : 2026-12-07
 - Portée : stack, stockage, protocole de synchronisation, authentification, jeton côté web
 - Liée à : [ADR 0002, chiffrement](0002-chiffrement.md)
@@ -162,7 +162,7 @@ Détail cryptographique dans l'ADR 0002. Côté protocole :
 | `Authorization: Bearer`, jeton dans IndexedDB | oui          | oui                      | non    |
 | Cookie `__Host-` `HttpOnly; Secure; SameSite=Strict` | **non** | oui                    | bloqué par `SameSite=Strict` + en-tête `X-Journal: 1` exigé |
 
-**Choix proposé** : cookie `__Host-journal` sur le web, `Authorization: Bearer` sous
+**Choix retenu** : cookie `__Host-journal` sur le web, `Authorization: Bearer` sous
 Capacitor (jeton dans le stockage sécurisé natif). Un XSS ne peut alors pas exfiltrer le
 jeton pour s'en servir ailleurs et plus tard ; dans la page, il pourrait de toute façon
 utiliser la `data_key` (non extractible mais utilisable). La vraie barrière contre le XSS

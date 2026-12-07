@@ -1,6 +1,6 @@
 # ADR 0002 : chiffrement de bout en bout
 
-- Statut : proposé (en attente de validation)
+- Statut : accepté (2026-12-07)
 - Date : 2026-12-07
 - Modèle de référence : Bitwarden (clé maître dérivée côté client, clé de données enveloppée)
 - Liée à : [ADR 0001, architecture](0001-architecture.md)
@@ -70,8 +70,9 @@ data_key (32 o aléatoires, créée une fois) ──┬─ HKDF(info "journal/v1
   attaque connue.
 - Paramètres Argon2id stockés avec le compte et versionnés :
   `{ "alg": "argon2id", "v": 1, "m_kib": 65536, "t": 3, "p": 1 }` à titre de départ.
-  Calibrage au lot 3 : objectif ≤ 1 s sur un Android milieu de gamme (mesure réelle sur mon
-  téléphone, à défaut sur un Pixel 6a émulé avec bridage CPU) ; `p = 1` car le WASM de
+  Calibrage au lot 3 : objectif ≤ 1 s sur un Android milieu de gamme. Mesure réelle sur mon
+  Samsung S26 (haut de gamme) : cible ≤ 0,4 s sur celui-ci pour garder la marge d'un
+  appareil milieu de gamme environ deux fois plus lent ; `p = 1` car le WASM de
   libsodium est mono-fil. Durcir les paramètres = re-dériver à la prochaine connexion et
   ré-envelopper `data_key`, sans toucher aux données.
 - **Clé de récupération** : 32 octets, affichée une seule fois en Base32 Crockford par groupes
