@@ -1,12 +1,30 @@
-// Logique pure partagée par le client et le serveur : aucune I/O.
+// Logique pure partagée par le client et le serveur : aucune I/O. Argon2id (WASM) est exposé
+// à part, sous `@journal/core/argon2id`, pour être chargé à la demande.
+export * from './crypto/account.ts';
+export * from './crypto/bytes.ts';
+export * from './crypto/envelope.ts';
+export * from './crypto/kdf.ts';
+export * from './crypto/keys.ts';
+export * from './crypto/padding.ts';
+export * from './crypto/recovery.ts';
+export * from './crypto/schemas.ts';
+export * from './crypto/wrap.ts';
+export * from './csv/csv.ts';
 export * from './dates.ts';
+export * from './export/encrypted.ts';
+export * from './export/plain.ts';
 export * from './fields/conversions.ts';
 export * from './fields/field-type.ts';
 export * from './fields/keys.ts';
+export * from './fields/order.ts';
 export * from './fields/registry.ts';
+export * from './fields/types/long-text.ts';
 export * from './fields/types/rating.ts';
 export * from './fields/types/select.ts';
 export * from './fields/types/short-text.ts';
-export * from './fields/types/long-text.ts';
+export * from './filters/filter.ts';
+export * from './filters/url.ts';
 export * from './hlc.ts';
 export * from './merge.ts';
+export * from './records.ts';
+export * from './sort.ts';
