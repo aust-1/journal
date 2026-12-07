@@ -1,5 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
-  "include": ["src"]
+  // DOM pour les seuls types de WebCrypto (CryptoKey…) utilisés par @journal/core, dont le
+  // serveur vérifie aussi les sources ; à l'exécution, ce sont ceux de Node ≥ 22.
+  "compilerOptions": { "types": ["node"], "lib": ["ES2023", "DOM"] },
+  "include": ["src", "vitest.config.ts", "drizzle.config.ts"]
 }

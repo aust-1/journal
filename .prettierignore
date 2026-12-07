@@ -5,3 +5,4 @@ pnpm-lock.yaml
 test-results/
 playwright-report/
 coverage/
+apps/server/drizzle/

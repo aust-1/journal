@@ -5,15 +5,25 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
+    "cli": "node src/cli.ts",
     "check": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "db:generate": "drizzle-kit generate",
+    "test": "vitest run --coverage"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.23"
+    "@journal/core": "workspace:*",
+    "@node-rs/argon2": "^2.2.2",
+    "better-sqlite3": "~12.11.1",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "drizzle-kit": "^0.31.11",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
