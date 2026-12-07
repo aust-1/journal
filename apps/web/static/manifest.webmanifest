@@ -1,0 +1,12 @@
+{
+  "name": "journal_",
+  "short_name": "journal_",
+  "description": "Journal personnel chiffré de bout en bout, utilisable hors connexion.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e7e5df",
+  "theme_color": "#e7e5df",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
