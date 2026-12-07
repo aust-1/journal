@@ -1,8 +1,8 @@
 import { hash, verify } from '@node-rs/argon2';
-import { decodeBase64Url, KEY_LENGTH, toBase64Url } from '@journal/core';
+import { decodeBase32, decodeBase64Url, KEY_LENGTH, toBase64Url } from '@journal/core';
 import { z } from 'zod';
 import type { ServerArgon2 } from '../context.ts';
-import { decodeBase32, verifyTotp } from './totp.ts';
+import { verifyTotp } from './totp.ts';
 
 // Vérification des secrets présentés par le client : `auth_key` (ou `recovery_auth_key`),
 // re-hachée Argon2id côté serveur, et code TOTP.

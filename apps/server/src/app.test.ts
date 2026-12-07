@@ -1,11 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { decodeBase32 } from '@journal/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CommandError, createInvite, resetTotp } from './cli/commands.ts';
 import { API_CSP, PAGE_CSP } from './security/headers.ts';
 import { RateLimiter } from './security/rate-limit.ts';
-import { decodeBase32 } from './security/totp.ts';
 import { harness } from './test/harness.ts';
 
 describe('/api/health', () => {

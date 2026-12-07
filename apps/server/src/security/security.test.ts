@@ -1,3 +1,4 @@
+import { encodeBase32 } from '@journal/core';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../config.ts';
 import { openDatabase } from '../db/open.ts';
@@ -11,15 +12,7 @@ import {
   RateLimiter,
 } from './rate-limit.ts';
 import { hashToken, newToken, safeEqual, TOKEN_PATTERN } from './tokens.ts';
-import {
-  decodeBase32,
-  encodeBase32,
-  hotp,
-  newTotpSecret,
-  otpauthUri,
-  totpStep,
-  verifyTotp,
-} from './totp.ts';
+import { hotp, totpStep, verifyTotp } from './totp.ts';
 
 describe('TOTP (RFC 6238, annexe B, SHA-1)', () => {
   const secret = Buffer.from('12345678901234567890', 'ascii');
@@ -54,26 +47,11 @@ describe('TOTP (RFC 6238, annexe B, SHA-1)', () => {
     expect(verifyTotp(secret, '12a456', now, 0)).toBeNull();
   });
 
-  it('encode et décode le base32 (RFC 4648), casse et espaces ignorés', () => {
-    expect(encodeBase32(Buffer.from('foobar'))).toBe('MZXW6YTBOI');
-    expect(decodeBase32('mzxw 6ytb oi')?.toString()).toBe('foobar');
-    expect(decodeBase32('')).toBeNull();
-    expect(decodeBase32('MZXW1')).toBeNull();
-    const fresh = newTotpSecret();
-    expect(decodeBase32(fresh)).toHaveLength(20);
-  });
-
   it('vérifie un code contre un secret stocké, et refuse un secret corrompu', () => {
     const stored = encodeBase32(secret);
     const now = 59_000;
     expect(checkTotp(stored, hotp(secret, totpStep(now)), now, 0)).toBe(totpStep(now));
     expect(checkTotp('!!', '000000', now, 0)).toBeNull();
-  });
-
-  it("construit une URI otpauth sans autre donnée que l'identifiant", () => {
-    expect(otpauthUri('ABC', 'moi même')).toBe(
-      'otpauth://totp/journal%3Amoi%20m%C3%AAme?secret=ABC&issuer=journal&algorithm=SHA1&digits=6&period=30',
-    );
   });
 });
 

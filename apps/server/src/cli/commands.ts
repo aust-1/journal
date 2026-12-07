@@ -2,7 +2,7 @@ import { eq, lt } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { account, invites } from '../db/schema.ts';
 import { hashToken, newToken } from '../security/tokens.ts';
-import { newTotpSecret, otpauthUri } from '../security/totp.ts';
+import { newTotpSecret, otpauthUri } from '@journal/core';
 
 // Commandes d'administration, lancées sur le serveur (`docker compose exec journal …`) :
 // l'accès root au VPS est la preuve d'identité, pour un compte unique.

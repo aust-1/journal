@@ -28,3 +28,4 @@ export * from './hlc.ts';
 export * from './merge.ts';
 export * from './records.ts';
 export * from './sort.ts';
+export * from './totp.ts';

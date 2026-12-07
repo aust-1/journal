@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { DEFAULT_KDF, formatHlc } from '@journal/core';
+import { decodeBase32, DEFAULT_KDF, formatHlc, newTotpSecret } from '@journal/core';
 import { createInvite } from '../cli/commands.ts';
 import { createApp } from '../app.ts';
 import type { Deps } from '../context.ts';
 import { openDatabase } from '../db/open.ts';
 import { RateLimiter } from '../security/rate-limit.ts';
-import { decodeBase32, hotp, newTotpSecret, totpStep } from '../security/totp.ts';
+import { hotp, totpStep } from '../security/totp.ts';
 
 // Banc d'essai : l'application complète sur une base SQLite en mémoire, une horloge réglable
 // et un journal capturé. Les requêtes passent par `app.request`, sans réseau.
@@ -68,7 +68,7 @@ export function harness(overrides: Partial<Deps> = {}) {
 
   const totpSecret = newTotpSecret();
   const code = (offsetSteps = 0): string =>
-    hotp(decodeBase32(totpSecret) ?? Buffer.alloc(0), totpStep(now) + offsetSteps);
+    hotp(decodeBase32(totpSecret) ?? new Uint8Array(0), totpStep(now) + offsetSteps);
 
   /** Avance l'horloge (un pas TOTP par défaut : le code précédent est alors consommé). */
   const advance = (ms = 30_000): void => {

@@ -1,10 +1,12 @@
 import {
   base64UrlSchema,
+  decodeBase32,
   DEFAULT_KDF,
   type KdfParams,
   kdfParamsSchema,
   SALT_LENGTH,
   toBase64Url,
+  TOTP_SECRET_BYTES,
   wrappedKeySchema,
 } from '@journal/core';
 import { and, eq, gt, isNull, lt } from 'drizzle-orm';
@@ -25,7 +27,6 @@ import {
 import type { Subject } from '../security/rate-limit.ts';
 import { clearSessionCookie, issueDevice, requireDevice } from '../security/session.ts';
 import { hashToken, keyedHash, newToken, TOKEN_PATTERN } from '../security/tokens.ts';
-import { decodeBase32, TOTP_SECRET_BYTES } from '../security/totp.ts';
 
 // /api/auth/* (ADR 0001, « Authentification » ; ADR 0002, « Récupération »). Toute erreur
 // d'identification répond la même chose (401 `invalid_credentials`), que l'identifiant, la
