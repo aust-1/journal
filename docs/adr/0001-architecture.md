@@ -79,12 +79,14 @@ cohérente sans rien ajouter côté app.
 | Table             | Contenu (en clair : uniquement des métadonnées)                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------- |
 | `account`         | identifiant, sel, paramètres Argon2id versionnés, `auth_key` re-hachée, `data_key` enveloppée ×2, secret TOTP |
-| `devices`         | `id`, nom chiffré côté client, SHA-256 du jeton, création, dernière utilisation, révocation                   |
+| `devices`         | `id`, SHA-256 du jeton, transport (cookie ou Bearer), création, dernière utilisation, révocation              |
 | `invites`         | SHA-256 du jeton d'initialisation, expiration, date d'utilisation                                             |
-| `records`         | `id` opaque (PK), `type`, `hlc`, `device_id`, `deleted`, `seq` (unique, croissant), enveloppe                 |
-| `conflicts`       | enveloppes perdantes : `record_id`, `hlc`, `device_id`, `seq`, enveloppe                                      |
+| `records`         | `id` opaque (PK), `type`, `hlc`, `base_hlc`, `device_id`, `deleted`, `seq` (unique, croissant), enveloppe     |
+| `conflicts`       | enveloppes perdantes : `record_id`, `type`, `hlc`, `device_id`, `deleted`, `seq`, enveloppe                   |
 | `applied_changes` | `change_id` (PK), `seq` attribué, date : idempotence de `/api/sync`                                           |
-| `auth_attempts`   | clé (identifiant haché, IP hachée), compteur, prochaine tentative autorisée                                   |
+| `auth_attempts`   | clé (HMAC de l'identifiant ou de l'IP), compteur, prochaine tentative autorisée                               |
+| `recovery_tokens` | SHA-256 du jeton de récupération, expiration (10 min), date d'utilisation                                     |
+| `counters`        | compteur du `seq`, partagé par `records` et `conflicts`                                                       |
 
 ### Horloge et fusion
 
@@ -102,18 +104,23 @@ cohérente sans rien ajouter côté app.
 
 ### Protocole de synchronisation
 
-`POST /api/sync`, corps validé par zod, limité à 2 Mio :
+`POST /api/sync`, corps validé par zod, limité à 2 Mio et à 500 changements. Le JSON de
+l'API est en camelCase, comme les types de `core` (les colonnes SQL restent en snake_case) :
 
 ```jsonc
 // requête
 { "cursor": 1234, "changes": [
-  { "change_id": "uuid", "id": "opaque", "type": "cell", "hlc": "...", "base_hlc": "..." | null,
+  { "changeId": "uuid", "id": "opaque", "type": "cell", "hlc": "...", "baseHlc": "..." | null,
     "deleted": false, "env": { "v": 1, "kid": 1, "nonce": "b64url", "ct": "b64url" } }
 ] }
-// réponse
-{ "applied": ["change_id", ...], "changes": [ /* records + conflicts de seq > cursor */ ],
-  "cursor": 1300, "has_more": false, "server_hlc": "..." }
+// réponse ; chaque élément porte "kind": "record" | "conflict" et son "seq"
+{ "applied": ["changeId", ...], "changes": [ /* records + conflicts de seq > cursor */ ],
+  "cursor": 1300, "hasMore": false, "serverHlc": "..." }
 ```
+
+Un appareil n'écrit que sous sa propre horloge : la `device_id` contenue dans `hlc` doit être
+celle de l'appareil authentifié (403 sinon). Une HLC trop en avance fait refuser toute la
+requête (409 `clock_drift`, avec `serverHlc` pour se recaler).
 
 Côté serveur, en une transaction SQLite par requête :
 
@@ -149,14 +156,25 @@ Détail cryptographique dans l'ADR 0002. Côté protocole :
    réponse déterministe, impossible à distinguer d'un compte réel.
 3. **Connexion** : `POST /api/auth/login { identifiant, auth_key, totp }`. `auth_key` vérifiée
    par `@node-rs/argon2`, TOTP (fenêtre ±1, code déjà utilisé refusé), puis émission d'un jeton
-   d'appareil de 256 bits, stocké en SHA-256. Le nom de l'appareil est envoyé ensuite, chiffré
-   (enveloppe), pour la liste des appareils.
+   d'appareil de 256 bits, stocké en SHA-256. Le nom de l'appareil est un enregistrement
+   chiffré `device_name` synchronisé : le serveur ne le connaît pas.
 4. **Débit** sur `/api/auth/*` : 5 échecs par identifiant ou par IP, puis délai doublé à chaque
    échec (plafond 1 h), compteurs dans SQLite (survivent à un redémarrage). L'IP réelle vient
    de `X-Forwarded-For` posé par le Caddy partagé, seule source de confiance sur le réseau
    `proxy`.
 5. **Appareils** : liste, dernière utilisation, révocation (le jeton cesse immédiatement d'être
    accepté). Révoquer l'appareil courant équivaut à une déconnexion.
+6. **Ré-authentification** : changer le mot de passe ou la clé de récupération exige à nouveau
+   `auth_key` et un code TOTP, sous la même limitation de débit (compteur par appareil et par
+   IP).
+7. **CSRF** : toute requête qui modifie exige l'en-tête `X-Journal: 1`, qu'un autre site ne peut
+   poser qu'après un pré-vol CORS, qui lui est refusé.
+8. **TOTP** : RFC 6238 (SHA-1, 6 chiffres, 30 s), une vingtaine de lignes testées contre les
+   vecteurs de la RFC plutôt qu'une dépendance. `auth_key` est re-hachée sous sa forme base64url
+   canonique (validée), seule entrée que `verify` de `@node-rs/argon2` accepte (UTF-8).
+9. **Pilote SQLite** : `better-sqlite3` 12.11, dernière version publiée avec des binaires
+   précompilés pour Node 22 (Windows et Alpine/musl) : aucune chaîne de compilation C++ en CI ni
+   dans l'image.
 
 ### Jeton d'appareil côté web : le compromis
 
