@@ -24,6 +24,19 @@ export default defineConfig({
       dependencies: ['compte'],
       use: { ...devices['Desktop Chrome'] },
     },
+    // Le build tel que l'embarque l'application Capacitor (tests/e2e/native.ts).
+    {
+      name: 'mobile',
+      testMatch: /mobile.test.ts$/,
+      dependencies: ['compte'],
+      use: {
+        ...devices['Galaxy S24'],
+        baseURL: 'https://localhost',
+        // WebView Android : « ; wv) » dans l'agent utilisateur.
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 16; SM-S947B; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36',
+      },
+    },
   ],
   webServer: {
     command: 'node tests/e2e/server.ts',
