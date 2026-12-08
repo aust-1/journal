@@ -1,4 +1,4 @@
-import type { Settings } from '@journal/core';
+import type { DataKeys, Settings } from '@journal/core';
 import {
   hasLocalAccount,
   type Opened,
@@ -17,6 +17,8 @@ import { SyncEngine, type SyncStatus } from '#lib/data/sync.ts';
 export type Phase = 'loading' | 'signed_out' | 'locked' | 'open';
 
 const THEME_KEY = 'journal-theme';
+/** Fréquence de la vérification d'inactivité. */
+const IDLE_CHECK_MS = 30_000;
 
 class Session {
   phase = $state<Phase>('loading');
@@ -31,6 +33,10 @@ class Session {
   #engine: SyncEngine | null = null;
   #detach: (() => void)[] = [];
   #hiddenAt: number | null = null;
+  #keys: DataKeys | null = null;
+  /** Clés gardées sur l'appareil (verrouillage « jamais ») ; null tant que rien n'est décidé. */
+  #remembered: boolean | null = null;
+  #lastActivity = Date.now();
 
   async init(): Promise<void> {
     if (!(await hasLocalAccount(this.db))) {
@@ -50,18 +56,27 @@ class Session {
     this.journal = journal;
     this.data = journal.state;
     this.#engine = engine;
+    this.#keys = opened.keys;
+    this.#remembered = null;
+    this.#lastActivity = Date.now();
+    const active = (): void => {
+      this.#lastActivity = Date.now();
+    };
+    const idle = setInterval(() => this.#checkIdle(), IDLE_CHECK_MS);
     this.#detach = [
       journal.subscribe(() => {
         this.data = journal.state;
-        this.#applySettings(journal.state.settings);
+        void this.#applySettings(journal.state.settings);
       }),
       engine.subscribe((s) => (this.sync = s)),
       listen(window, 'online', () => void engine.sync()),
       listen(document, 'visibilitychange', () => this.#onVisibility()),
+      listen(window, 'pointerdown', active),
+      listen(window, 'keydown', active),
+      () => clearInterval(idle),
     ];
     this.phase = 'open';
-    this.#applySettings(journal.state.settings);
-    await rememberKeys(this.db, opened.keys, journal.state.settings.lockAfterMinutes === null);
+    await this.#applySettings(journal.state.settings);
     void engine.sync();
     void this.#persist();
   }
@@ -90,6 +105,7 @@ class Session {
     this.#detach = [];
     this.#engine?.stop();
     this.#engine = null;
+    this.#keys = null;
     this.journal = null;
     this.data = null;
   }
@@ -106,7 +122,19 @@ class Session {
     else void this.#engine?.sync();
   }
 
-  #applySettings(settings: Settings): void {
+  /** Inactivité (appareil allumé, application au premier plan) : verrouille aussi. */
+  #checkIdle(): void {
+    const minutes = this.data?.settings.lockAfterMinutes ?? null;
+    if (minutes !== null && Date.now() - this.#lastActivity >= minutes * 60_000) this.lock();
+  }
+
+  async #applySettings(settings: Settings): Promise<void> {
+    // Verrouillage « jamais » : clés gardées pour rouvrir sans mot de passe ; sinon effacées.
+    const remember = settings.lockAfterMinutes === null;
+    if (this.#keys !== null && this.#remembered !== remember) {
+      this.#remembered = remember;
+      await rememberKeys(this.db, this.#keys, remember);
+    }
     const root = document.documentElement;
     if (settings.theme === 'system') delete root.dataset['theme'];
     else root.dataset['theme'] = settings.theme;
