@@ -5,3 +5,5 @@
 *.avif binary
 *.webp binary
 *.woff2 binary
+# Scripts Windows : fins de ligne CRLF, sinon cmd.exe peut mal lire les étiquettes (goto).
+*.bat text eol=crlf
