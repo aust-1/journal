@@ -1,0 +1,53 @@
+# Déploiement sur le VPS : `docker compose up -d --build` (le fichier .env est lu automatiquement),
+# lancé par scripts/app-deploy.sh du dépôt opt.
+#
+# Le VPS héberge un reverse proxy Caddy partagé (ports 80/443) : ce fichier ne publie aucun
+# port. Le routage vers ce service est déclaré dans ./Caddyfile, qui cible l'alias réseau
+# ci-dessous sur le réseau externe partagé.
+name: journal
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  journal:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    environment:
+      PRELOGIN_SECRET: ${PRELOGIN_SECRET:?manquant dans .env}
+    # Conteneur en lecture seule : SQLite n'écrit que dans le volume /data.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # Sauvegardé par scripts/backup.sh du dépôt opt (--stop pour une copie SQLite cohérente).
+      - data:/data
+    networks:
+      proxy:
+        aliases:
+          - journal # cible du reverse_proxy dans ./Caddyfile
+    healthcheck:
+      # /api/health vérifie aussi l'accès à SQLite.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *logging
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

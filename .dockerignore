@@ -1,0 +1,18 @@
+# Contexte de build : les sources du monorepo, sans dépendances installées, builds ni secrets.
+**/node_modules
+**/.svelte-kit
+**/coverage
+apps/web/build
+# Du projet mobile, seul le manifeste sert (lockfile du workspace).
+apps/mobile/*
+!apps/mobile/package.json
+.git
+.github
+.vscode
+test-results
+playwright-report
+tests
+docs
+.env
+.env.*
+!.env.example

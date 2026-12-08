@@ -1,0 +1,24 @@
+# Routage déclaré côté dépôt opt (reverse proxy Caddy partagé du VPS, TLS automatique).
+# Les en-têtes de sécurité (CSP, HSTS…) sont posés par le serveur de l'app lui-même.
+
+journal.eliott-roussille.fr {
+	encode zstd gzip
+
+	# Journal d'accès réduit à méthode, chemin, statut, durée et taille : sans chaîne de requête
+	# (les URL du SPA portent des dates et des filtres), sans IP, sans en-têtes.
+	log {
+		format filter {
+			fields {
+				request>uri regexp \?.*$ ""
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>headers delete
+				resp_headers delete
+			}
+			wrap json
+		}
+	}
+
+	reverse_proxy journal:8080
+}
