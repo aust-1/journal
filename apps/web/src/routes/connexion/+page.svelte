@@ -28,7 +28,7 @@
       });
       password = '';
       await session.open(opened);
-      await goto(resolve('/'), { replaceState: true });
+      await goto(resolve('/'), { replace: true });
     } catch (err) {
       error = describeError(err);
       code = '';

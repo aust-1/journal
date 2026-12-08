@@ -125,7 +125,7 @@
       });
       recoveryKey = '';
       await session.open(opened);
-      await goto(resolve('/'), { replaceState: true });
+      await goto(resolve('/'), { replace: true });
     });
   }
 </script>
@@ -178,7 +178,7 @@
   {:else if step === 'password'}
     <h1 class="t-title">Mot de passe</h1>
     <p class="t-body">
-      Il chiffre le journal sur tes appareils et n'est jamais envoyé. Personne ne peut le retrouver
+      Il chiffre le journal sur mes appareils et n'est jamais envoyé. Personne ne peut le retrouver
       : sans lui, seule la clé de récupération rouvre le compte.
     </p>
     <form class="form" onsubmit={submitPassword}>
@@ -217,15 +217,15 @@
   {:else if step === 'recovery'}
     <h1 class="t-title">Clé de récupération</h1>
     <p class="t-body">
-      Elle rouvre le compte si tu perds le mot de passe. Note-la sur papier ou dans un gestionnaire
-      de mots de passe : elle ne sera plus jamais affichée.
+      Elle rouvre le compte si je perds le mot de passe. La noter sur papier ou dans un gestionnaire
+      de mots de passe : elle ne s'affiche plus jamais.
     </p>
     <p class="key t-mono" data-testid="recovery-key">{recoveryKey}</p>
     <Qr text={recoveryKey} label="Clé de récupération en QR code" />
     <button class="cta" type="button" onclick={startVerify}>Je l'ai notée</button>
   {:else if step === 'verify'}
     <h1 class="t-title">Vérification</h1>
-    <p class="t-body">Recopie ces trois groupes de la clé notée.</p>
+    <p class="t-body">Recopier ces trois groupes de la clé notée.</p>
     <form class="form" onsubmit={submitVerify}>
       {#each checked as n, i (n)}
         <label class="field">
@@ -252,7 +252,7 @@
   {:else}
     <h1 class="t-title">Double authentification</h1>
     <p class="t-body">
-      Scanne ce code avec une application d'authentification, puis saisis le code à 6 chiffres
+      Scanner ce code avec une application d'authentification, puis saisir le code à 6 chiffres
       qu'elle affiche.
     </p>
     <Qr

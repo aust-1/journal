@@ -29,7 +29,7 @@
       const opened = await unlock(session.db, await loadArgon2id(), password);
       password = '';
       await session.open(opened);
-      await goto(resolve('/'), { replaceState: true });
+      await goto(resolve('/'), { replace: true });
     } catch (err) {
       error = describeError(err);
     } finally {
@@ -44,7 +44,7 @@
 
   async function signOut(): Promise<void> {
     await session.signOut();
-    await goto(resolve('/bienvenue'), { replaceState: true });
+    await goto(resolve('/bienvenue'), { replace: true });
   }
 </script>
 

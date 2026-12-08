@@ -5,22 +5,23 @@ import { ApiError, NetworkError } from '#lib/data/api.ts';
 // l'identifiant, du mot de passe ou du code est faux (le serveur ne le dit pas non plus).
 
 export function describeError(err: unknown): string {
-  if (err instanceof NetworkError) return 'Serveur injoignable. Vérifie la connexion et réessaie.';
+  if (err instanceof NetworkError)
+    return 'Serveur injoignable. Vérifier la connexion, puis réessayer.';
   if (err instanceof UnwrapError) return 'Mot de passe incorrect.';
-  if (!(err instanceof ApiError)) return 'Erreur inattendue. Réessaie.';
+  if (!(err instanceof ApiError)) return 'Erreur inattendue. Réessayer.';
   switch (err.code) {
     case 'invalid_credentials':
       return 'Identifiant, mot de passe ou code incorrect.';
     case 'invalid_invite':
-      return 'Invitation invalide ou expirée. Demandes-en une nouvelle.';
+      return 'Invitation invalide ou expirée : en demander une nouvelle.';
     case 'not_found':
-      return 'Le compte existe déjà : connecte-toi.';
+      return 'Le compte existe déjà : se connecter.';
     case 'too_many_attempts':
       return err.retryAfter === null
-        ? 'Trop de tentatives. Réessaie plus tard.'
-        : `Trop de tentatives. Réessaie dans ${waitText(err.retryAfter)}.`;
+        ? 'Trop de tentatives. Réessayer plus tard.'
+        : `Trop de tentatives. Réessayer dans ${waitText(err.retryAfter)}.`;
     default:
-      return 'Le serveur a refusé la demande. Réessaie.';
+      return 'Le serveur refuse la demande. Réessayer.';
   }
 }
 
