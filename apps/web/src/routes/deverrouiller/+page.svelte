@@ -81,7 +81,10 @@
         Se déconnecter de cet appareil
       </button>
     {:else}
-      <p class="t-body">Tout ce que cet appareil garde sera effacé.</p>
+      <p class="t-body">
+        Tout ce que cet appareil garde sera effacé. Mot de passe perdu : se reconnecter ensuite avec
+        la clé de récupération.
+      </p>
       {#if pending > 0}
         <p class="error" role="alert">
           {pending === 1

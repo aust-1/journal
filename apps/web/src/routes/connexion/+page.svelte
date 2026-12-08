@@ -77,6 +77,7 @@
       {busy ? 'Connexion…' : 'Se connecter'}
     </button>
   </form>
+  <a class="link-mono lost" href={resolve('/recuperer')}>Mot de passe perdu ?</a>
 </main>
 
 <style>
@@ -94,7 +95,8 @@
     display: grid;
     gap: 20px;
   }
-  .form > .cta {
+  .form > .cta,
+  .lost {
     justify-self: start;
   }
 </style>

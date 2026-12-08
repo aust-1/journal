@@ -14,7 +14,7 @@
 
   /** Page d'arrivée de chaque état, puis les autres pages qui y sont accessibles. */
   const ALLOWED: Record<Exclude<Phase, 'loading'>, readonly [RouteId, ...RouteId[]]> = {
-    signed_out: ['/bienvenue', '/creer', '/connexion'],
+    signed_out: ['/bienvenue', '/creer', '/connexion', '/recuperer'],
     locked: ['/deverrouiller'],
     open: ['/', '/calendrier', '/champs', '/export', '/reglages'],
   };

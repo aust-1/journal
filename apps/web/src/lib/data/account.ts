@@ -5,11 +5,13 @@ import {
   DEFAULT_KDF,
   DEFAULT_SETTINGS,
   derivePasswordKeys,
+  deriveRecoveryKeys,
   formatRecoveryKey,
   fromBase64Url,
   importDataKeys,
   type KdfParams,
   kdfParamsSchema,
+  parseRecoveryKey,
   type PasswordMaterial,
   passwordMaterial,
   type RecoveryMaterial,
@@ -163,6 +165,67 @@ export async function login(
       salt: pre.salt,
       kdf,
       wrappedPassword,
+    },
+    now,
+  );
+  await journal.put('device_name', session.deviceId, {
+    deviceId: session.deviceId,
+    name: input.deviceName,
+  });
+  return { journal, keys, token: session.token, rawKey };
+}
+
+export interface RecoverInput extends RetainKey {
+  readonly identifier: string;
+  readonly recoveryKey: string;
+  readonly totp: string;
+  /** Nouveau mot de passe. */
+  readonly password: string;
+  readonly deviceName: string;
+}
+
+/**
+ * Mot de passe perdu : la clé de récupération et le TOTP rouvrent `data_key`, ré-enveloppée
+ * par un nouveau mot de passe ; aucune donnée n'est rechiffrée. Le serveur révoque alors tous
+ * les appareils existants : celui-ci devient le seul connecté. Clé mal recopiée :
+ * `RecoveryKeyError`, avant tout appel au serveur.
+ */
+export async function recoverAccount(
+  api: Api,
+  db: JournalDb,
+  argon2id: Argon2idFn,
+  input: RecoverInput,
+  kdf: KdfParams = DEFAULT_KDF,
+  now: () => number = Date.now,
+): Promise<Opened> {
+  const identifier = normaliseIdentifier(input.identifier);
+  const recoveryKey = parseRecoveryKey(input.recoveryKey);
+  const recovery = await deriveRecoveryKeys(recoveryKey);
+  recoveryKey.fill(0);
+  const start = await api.request<{ recoveryToken: string; wrappedRecovery: unknown }>(
+    'POST',
+    '/api/auth/recover/start',
+    { identifier, recoveryAuthKey: toBase64Url(recovery.authKey), totp: input.totp },
+  );
+  const wrappedRecovery = wrappedKeySchema.parse(start.wrappedRecovery);
+  const dataKey = await unwrapDataKey(recovery.wrapKey, wrappedRecovery, 'recovery');
+  const next = await passwordMaterial(argon2id, dataKey, input.password, kdf);
+  const session = await api.request<SessionResponse>('POST', '/api/auth/recover/finish', {
+    recoveryToken: start.recoveryToken,
+    ...next,
+  });
+  const keys = await importDataKeys(dataKey, FIRST_KID);
+  const rawKey = keep(dataKey, input.retainKey === true);
+  const journal = await initialise(
+    db,
+    keys,
+    session.deviceId,
+    {
+      identifier,
+      salt: next.salt,
+      kdf: next.kdf,
+      wrappedPassword: next.wrappedPassword,
+      wrappedRecovery,
     },
     now,
   );
