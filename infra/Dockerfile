@@ -12,6 +12,8 @@ COPY apps/server/package.json apps/server/
 COPY apps/mobile/package.json apps/mobile/
 COPY packages/core/package.json packages/core/
 RUN pnpm install --frozen-lockfile --ignore-scripts
+# Les tsconfig des paquets étendent celui de la racine (lu par Vite pour transformer le TS).
+COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY apps/web apps/web
 RUN pnpm --filter @journal/web exec svelte-kit sync && pnpm --filter @journal/web build
