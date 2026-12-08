@@ -549,6 +549,13 @@
     justify-content: center;
     font-size: 10px;
   }
+  /* Vue année sans coloration : sans numéro, un jour renseigné se signale par un carré. */
+  .day.compact.filled:not([style])::after {
+    content: '';
+    width: 4px;
+    height: 4px;
+    background: var(--er-muted);
+  }
   .grid.compact {
     border-spacing: 2px;
   }
@@ -562,6 +569,7 @@
   }
   .mini {
     display: grid;
+    align-content: start;
     gap: 4px;
   }
   .mini > button {

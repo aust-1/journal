@@ -99,6 +99,7 @@
     .nav ul {
       display: flex;
       gap: 24px;
+      padding-inline: var(--margin);
     }
     .nav a {
       justify-content: flex-start;
