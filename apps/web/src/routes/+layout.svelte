@@ -6,6 +6,7 @@
   import type { RouteId } from '$app/types';
   import { type Phase, session } from '#lib/app/session.svelte.ts';
   import { updates } from '#lib/app/updates.svelte.ts';
+  import AppNav from '#lib/components/AppNav.svelte';
   import UpdateBanner from '#lib/components/UpdateBanner.svelte';
   import { onMount, type Snippet } from 'svelte';
 
@@ -15,7 +16,7 @@
   const ALLOWED: Record<Exclude<Phase, 'loading'>, readonly [RouteId, ...RouteId[]]> = {
     signed_out: ['/bienvenue', '/creer', '/connexion'],
     locked: ['/deverrouiller'],
-    open: ['/'],
+    open: ['/', '/calendrier', '/champs', '/export', '/reglages'],
   };
 
   const allowed = $derived(
@@ -25,7 +26,7 @@
 
   $effect(() => {
     if (session.phase === 'loading' || allowed) return;
-    void goto(resolve(ALLOWED[session.phase][0]), { replaceState: true });
+    void goto(resolve(ALLOWED[session.phase][0]), { replace: true });
   });
 
   onMount(() => {
@@ -34,7 +35,25 @@
   });
 </script>
 
-{#if allowed && session.phase !== 'loading'}
+{#if allowed && session.phase === 'open'}
+  <AppNav />
+  <main class="container app">
+    {@render children()}
+  </main>
+{:else if allowed && session.phase !== 'loading'}
   {@render children()}
 {/if}
 <UpdateBanner />
+
+<style>
+  /* Place pour la navigation fixée en bas sur téléphone. */
+  .app {
+    max-width: 960px;
+    padding-block: 16px calc(96px + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 720px) {
+    .app {
+      padding-bottom: 48px;
+    }
+  }
+</style>

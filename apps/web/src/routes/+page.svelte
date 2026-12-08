@@ -1,122 +1,278 @@
 <script lang="ts">
-  import { entryDate, JOURNAL_FIELD, parseRollover } from '@journal/core';
+  import {
+    addDays,
+    entryDate,
+    type FieldDefinition,
+    isIsoDate,
+    JOURNAL_FIELD,
+    parseRollover,
+  } from '@journal/core';
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import { longDate } from '#lib/app/calendar.ts';
+  import { formatValue } from '#lib/app/format.ts';
   import { session } from '#lib/app/session.svelte.ts';
-  import Monogram from '#lib/components/Monogram.svelte';
-  import SyncIndicator from '#lib/components/SyncIndicator.svelte';
+  import FieldInput from '#lib/components/FieldInput.svelte';
+  import JournalInput from '#lib/components/JournalInput.svelte';
+  import { activeFields } from '#lib/data/fields.ts';
+  import type { ConflictVersion } from '#lib/data/journal.ts';
 
-  // Accueil minimal (lot 5a) : le jour courant et son texte libre. La saisie complète, les
-  // champs et le calendrier arrivent au lot 5b.
+  // Saisie du jour : les champs actifs dans l'ordre, puis le journal. Jour courant par défaut
+  // (après l'heure de bascule), ou celui de `?date=`. Enregistrement automatique.
 
-  const SAVE_DELAY_MS = 500;
-
-  const settings = $derived(session.data?.settings);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date = $derived(
-    settings === undefined ? '' : entryDate(Date.now(), timeZone, parseRollover(settings.rollover)),
-  );
-  const heading = $derived(
-    date === ''
-      ? ''
-      : new Intl.DateTimeFormat('fr-FR', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          timeZone: 'UTC',
-        }).format(new Date(`${date}T12:00:00Z`)),
-  );
-  const stored = $derived(session.data?.days.get(date)?.get(JOURNAL_FIELD.id));
 
-  let text = $state('');
-  let editing = $state(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  // Le texte reçu d'un autre appareil remplace l'affichage, sauf pendant la frappe.
+  // Le jour courant change à l'heure de bascule, même page ouverte.
+  let now = $state(Date.now());
   $effect(() => {
-    const remote = typeof stored === 'string' ? stored : '';
-    if (!editing) text = remote;
+    const tick = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(tick);
   });
 
-  function input(): void {
-    editing = true;
-    clearTimeout(timer);
-    timer = setTimeout(save, SAVE_DELAY_MS);
+  const data = $derived(session.data);
+  const today = $derived(
+    data === null ? '' : entryDate(now, timeZone, parseRollover(data.settings.rollover)),
+  );
+  const param = $derived(page.url.searchParams.get('date'));
+  const date = $derived(param !== null && isIsoDate(param) ? param : today);
+  const fields = $derived(data === null ? [] : activeFields(data.fields.values()));
+  const values = $derived(data?.days.get(date));
+
+  /** Route d'un jour : sans paramètre pour aujourd'hui. */
+  const route = (d: string): '/' | `/?date=${string}` => (d === today ? '/' : `/?date=${d}`);
+
+  function go(d: string): void {
+    if (isIsoDate(d)) void goto(resolve(route(d)), { reset: false });
   }
 
-  async function save(): Promise<void> {
-    const journal = session.journal;
-    if (journal === null) return;
-    const value = text.trim() === '' ? null : text;
-    await journal.setCell(date, JOURNAL_FIELD.id, value);
-    editing = false;
+  async function saveCell(
+    day: string,
+    fieldId: string,
+    value: NonNullable<unknown> | null,
+  ): Promise<void> {
+    await session.journal?.setCell(day, fieldId, value);
     session.touched();
+  }
+
+  // Conflits du jour : versions écartées de ses cellules. L'identifiant d'une cellule se
+  // calcule (HMAC) ; une version écartée peut être une suppression, sans date lisible.
+  let cells = $state.raw<ReadonlyMap<string, string>>(new Map());
+  $effect(() => {
+    const journal = session.journal;
+    const ids = [...(data?.fields.keys() ?? []), JOURNAL_FIELD.id];
+    const day = date;
+    if (journal === null || day === '') return;
+    let current = true;
+    void Promise.all(ids.map(async (id) => [await journal.cellId(day, id), id] as const)).then(
+      (entries) => {
+        if (current) cells = new Map(entries);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
+  const conflicts = $derived(
+    (data?.conflicts ?? []).filter(
+      (c): c is ConflictVersion<'cell'> => c.type === 'cell' && cells.has(c.id),
+    ),
+  );
+
+  const fieldOf = (id: string): FieldDefinition | typeof JOURNAL_FIELD | undefined =>
+    id === JOURNAL_FIELD.id ? JOURNAL_FIELD : data?.fields.get(id);
+
+  const show = (fieldId: string, value: unknown): string => {
+    const field = fieldOf(fieldId);
+    return field === undefined ? '—' : formatValue(field, value);
+  };
+
+  const deviceName = (id: string): string => data?.deviceNames.get(id) ?? 'un autre appareil';
+
+  async function keep(c: ConflictVersion<'cell'>): Promise<void> {
+    await session.journal?.resolveConflict(c);
+    session.touched();
+  }
+
+  async function take(c: ConflictVersion<'cell'>, fieldId: string): Promise<void> {
+    await session.journal?.setCell(date, fieldId, c.payload?.value ?? null);
+    await keep(c);
+  }
+
+  /** Journal : les deux textes bout à bout, l'actuel d'abord. */
+  async function append(c: ConflictVersion<'cell'>): Promise<void> {
+    const mine = values?.get(JOURNAL_FIELD.id);
+    const theirs = c.payload?.value;
+    const merged = [mine, theirs].filter((t) => typeof t === 'string' && t !== '').join('\n\n');
+    await session.journal?.setCell(date, JOURNAL_FIELD.id, merged === '' ? null : merged);
+    await keep(c);
   }
 </script>
 
 <svelte:head>
-  <title>journal_</title>
+  <title>{date === '' ? 'journal_' : `${longDate(date)} · journal_`}</title>
 </svelte:head>
 
-<div class="container page">
-  <header class="top">
-    <Monogram />
-    {#if settings !== undefined && settings.lockAfterMinutes !== null}
-      <button class="link-mono" type="button" onclick={() => session.lock()}>Verrouiller</button>
+{#if date !== ''}
+  <div class="narrow day">
+    <header class="head">
+      <h1 class="t-title">{longDate(date)}</h1>
+      <div class="move">
+        <a class="link-mono" href={resolve(route(addDays(date, -1)))} aria-label="Jour précédent">
+          ← veille
+        </a>
+        <label class="pick">
+          <span class="visually-hidden">Aller au jour</span>
+          <input
+            class="t-mono"
+            type="date"
+            value={date}
+            onchange={(e) => go(e.currentTarget.value)}
+          />
+        </label>
+        <a class="link-mono" href={resolve(route(addDays(date, 1)))} aria-label="Jour suivant">
+          lendemain →
+        </a>
+      </div>
+      {#if date !== today}
+        <a class="link-mono today" href={resolve('/')}>Revenir à aujourd'hui</a>
+      {/if}
+    </header>
+
+    {#if conflicts.length > 0}
+      <section class="conflicts" aria-labelledby="conflicts-title">
+        <h2 class="t-label" id="conflicts-title">
+          {conflicts.length === 1
+            ? '1 version en conflit'
+            : `${conflicts.length} versions en conflit`}
+        </h2>
+        <ul class="rows">
+          {#each conflicts as c (c.key)}
+            {@const fieldId = cells.get(c.id) ?? JOURNAL_FIELD.id}
+            {@const field = fieldOf(fieldId)}
+            <li class="conflict">
+              <p class="t-ui">{field?.label ?? 'Champ supprimé'}</p>
+              <dl>
+                <dt class="t-label">Actuelle</dt>
+                <dd class="text">{show(fieldId, values?.get(fieldId))}</dd>
+                <dt class="t-label">Écartée, de {deviceName(c.deviceId)}</dt>
+                <dd class="text">
+                  {c.payload === null ? 'valeur effacée' : show(fieldId, c.payload.value)}
+                </dd>
+              </dl>
+              <div class="actions">
+                <button class="link-mono" type="button" onclick={() => keep(c)}>
+                  Garder l'actuelle
+                </button>
+                <button class="link-mono" type="button" onclick={() => take(c, fieldId)}>
+                  Prendre l'écartée
+                </button>
+                {#if fieldId === JOURNAL_FIELD.id && c.payload !== null}
+                  <button class="link-mono" type="button" onclick={() => append(c)}>
+                    Ajouter à la suite
+                  </button>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+      </section>
     {/if}
-  </header>
 
-  <main class="day">
-    <h1 class="t-title">{heading}</h1>
-    <label class="field entry">
-      <span class="t-label">{JOURNAL_FIELD.label}</span>
-      <textarea bind:value={text} oninput={input} onblur={() => void save()} rows="12"></textarea>
-    </label>
-  </main>
+    {#key date}
+      {#if fields.length > 0}
+        <div class="fields">
+          {#each fields as field (field.id)}
+            <FieldInput
+              {field}
+              {date}
+              value={values?.get(field.id) ?? null}
+              onsave={(day, value) => saveCell(day, field.id, value)}
+            />
+          {/each}
+        </div>
+      {:else}
+        <p class="notice">
+          Aucun champ à suivre. <a href={resolve('/champs')}>Créer un champ</a> : humeur, sommeil, sport…
+        </p>
+      {/if}
+      <JournalInput
+        {date}
+        value={values?.get(JOURNAL_FIELD.id) ?? null}
+        onsave={(day, value) => saveCell(day, JOURNAL_FIELD.id, value)}
+      />
+    {/key}
 
-  <footer class="bottom">
-    <SyncIndicator status={session.sync} />
     {#if session.persisted === false}
-      <p class="t-label">Stockage non protégé : synchronise souvent.</p>
+      <p class="t-label">Stockage non protégé par le navigateur : synchroniser souvent.</p>
     {/if}
-  </footer>
-</div>
+  </div>
+{/if}
 
 <style>
-  .page {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: 32px;
-    min-height: 100dvh;
-    padding-block: 20px calc(20px + env(safe-area-inset-bottom));
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
   .day {
     display: grid;
-    align-content: start;
-    gap: 24px;
+    gap: 32px;
   }
-  .day h1::first-letter {
+  .head {
+    display: grid;
+    gap: 12px;
+  }
+  .head h1::first-letter {
     text-transform: uppercase;
   }
-  .entry textarea {
-    width: 100%;
-    min-height: 40dvh;
-    padding: 14px;
-    border: 0;
-    border-radius: 0;
-    resize: vertical;
-    background: var(--er-surface);
-    color: var(--er-ink);
-    font: 400 17px / 1.6 var(--font-text);
-  }
-  .bottom {
+  .move {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px 16px;
+    gap: 8px;
+  }
+  .pick input {
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 0;
+    background: var(--er-surface);
+    color: var(--er-ink);
+    font-size: 15px;
+  }
+  .today {
+    justify-self: start;
+  }
+  .fields {
+    display: grid;
+    gap: 24px;
+  }
+  .conflicts {
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    background: var(--er-surface);
+  }
+  .conflicts h2 {
+    color: var(--er-signal-text);
+  }
+  .conflict {
+    display: grid;
+    gap: 8px;
+    border-color: var(--er-bg);
+  }
+  dl {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+  dd {
+    margin: 0 0 8px;
+  }
+  .text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
   }
 </style>

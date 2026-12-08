@@ -92,6 +92,62 @@ a:hover {
   padding-inline: var(--margin);
 }
 
+/* Colonne de lecture dans la coquille de l'application. */
+.narrow {
+  max-width: 640px;
+}
+
+/* Choix exclusifs en aplats (oui/non, notes, options) : l'actif en orange. */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choice {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  background: var(--er-surface);
+  color: var(--er-ink);
+  font: 500 15px / 1 var(--font-mono);
+  cursor: pointer;
+}
+.choice[aria-pressed='true'],
+.choice[aria-checked='true'] {
+  background: var(--er-signal);
+  color: var(--er-on-signal);
+}
+
+/* Liste de réglages ou de champs : lignes séparées par un filet de 1,5 px. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows > li {
+  padding-block: 14px;
+  border-bottom: 1.5px solid var(--er-surface);
+}
+
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--er-surface);
+  color: var(--er-ink);
+  font: 400 17px / 1.3 var(--font-text);
+}
+
+.notice {
+  padding: 14px 16px;
+  background: var(--er-surface);
+  font: 400 14px / 1.5 var(--font-mono);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
