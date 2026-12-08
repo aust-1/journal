@@ -10,8 +10,15 @@ import {
   shiftMonth,
   yearMonthOf,
 } from './calendar.ts';
+import {
+  DEFAULT_SORT,
+  filterParam,
+  readCalendarParams,
+  writeCalendarParams,
+} from './calendar-view.ts';
 import { colorLevel, isColorable, observedRange } from './coloring.ts';
 import { buildCondition, draftOf, emptyDraft, isFilterActive, OPERATORS } from './conditions.ts';
+import { conversionsFor, draftOfOptions, readOptions, TYPE_LABELS } from './field-forms.ts';
 import { excerpt, formatValue, parseNumber } from './format.ts';
 import { contrast, LEVELS, levelStyle, mix, parseHex } from './palette.ts';
 
@@ -235,5 +242,120 @@ describe('constructeur de filtres', () => {
     });
     expect(isFilterActive({ match: 'all', conditions: [] })).toBe(false);
     expect(isFilterActive({ match: 'any', conditions: [none] })).toBe(true);
+  });
+});
+
+describe('formulaires de champ', () => {
+  it('lit et valide les options saisies', () => {
+    const draft = draftOfOptions(FIELDS.rating);
+    expect(draft).toEqual({ min: '1', max: '5', unit: '', choices: [] });
+    expect(readOptions('rating', { ...draft, max: '10' })).toEqual({
+      ok: true,
+      shape: { type: 'rating', options: { min: 1, max: 10 } },
+    });
+    expect(readOptions('rating', { ...draft, min: '5' })).toMatchObject({ ok: false });
+    expect(readOptions('number', draftOfOptions(FIELDS.number))).toEqual({
+      ok: true,
+      shape: { type: 'number', options: { unit: 'kg' } },
+    });
+    expect(readOptions('number', { ...draft, unit: '  ' })).toMatchObject({
+      shape: { options: { unit: null } },
+    });
+    expect(readOptions('select', draftOfOptions(FIELDS.select))).toMatchObject({ ok: true });
+    expect(readOptions('select', draft)).toMatchObject({ ok: false });
+    expect(readOptions('boolean', draft)).toMatchObject({ ok: true });
+    expect(readOptions('short_text', draft)).toMatchObject({ ok: true });
+    expect(draftOfOptions(FIELDS.bare).unit).toBe('');
+    expect(TYPE_LABELS.select).toBe('Choix');
+  });
+
+  it('propose les conversions possibles, options déduites des valeurs', () => {
+    expect(conversionsFor(FIELDS.rating, [])[0]?.to).toEqual({
+      type: 'number',
+      options: { unit: null },
+    });
+    expect(conversionsFor(FIELDS.number, [2.5, 7])[0]?.to).toEqual({
+      type: 'rating',
+      options: { min: 2, max: 7 },
+    });
+    expect(conversionsFor(FIELDS.number, [])[0]?.label).toBe('Note de 1 à 5');
+    expect(conversionsFor(FIELDS.number, [100])[0]?.to).toEqual({
+      type: 'rating',
+      options: { min: 99, max: 100 },
+    });
+    expect(conversionsFor(FIELDS.select, [])[0]?.to.type).toBe('short_text');
+    const choices = conversionsFor(FIELDS.text, ['Bien', ' bien', 'mal']);
+    expect(choices[0]?.label).toBe('Choix (2)');
+    expect(conversionsFor(FIELDS.text, [])).toEqual([]);
+    expect(
+      conversionsFor(
+        FIELDS.text,
+        Array.from({ length: 51 }, (_, i) => `v${i}`),
+      ),
+    ).toEqual([]);
+    expect(conversionsFor(FIELDS.boolean, [true])).toEqual([]);
+  });
+});
+
+describe("état du calendrier dans l'URL", () => {
+  const today = { year: 2026, month: 12 };
+  const read = (q: string) => readCalendarParams(new URLSearchParams(q), today);
+
+  it('lit les paramètres, et retombe sur les défauts quand ils sont invalides', () => {
+    expect(read('')).toEqual({
+      view: 'mois',
+      year: 2026,
+      month: 12,
+      colorBy: null,
+      sort: DEFAULT_SORT,
+      filter: null,
+    });
+    const id = FIELDS.rating.id;
+    expect(read(`vue=liste&mois=2025-03&couleur=${id}&tri=${id}-asc&f=all~`)).toEqual({
+      view: 'liste',
+      year: 2025,
+      month: 3,
+      colorBy: id,
+      sort: { by: id, direction: 'asc' },
+      filter: 'all~',
+    });
+    expect(read('vue=semaine&couleur=x&tri=date-up&mois=2025-14')).toMatchObject({
+      view: 'mois',
+      colorBy: null,
+      sort: DEFAULT_SORT,
+      month: 12,
+    });
+    expect(read('tri=titre-asc').sort).toEqual(DEFAULT_SORT);
+    expect(read('tri=date-asc').sort).toEqual({ by: 'date', direction: 'asc' });
+  });
+
+  it("écrit une requête sans les défauts, qui se relit à l'identique", () => {
+    const p = read('');
+    expect(writeCalendarParams(p)).toBe('mois=2026-12');
+    const full = {
+      ...p,
+      view: 'annee' as const,
+      colorBy: FIELDS.rating.id,
+      sort: { by: 'date', direction: 'asc' as const },
+      filter: 'any~',
+    };
+    expect(read(writeCalendarParams(full))).toEqual(full);
+  });
+
+  it("ne met dans l'URL que les conditions sans texte", () => {
+    const checked = {
+      fieldId: FIELDS.boolean.id,
+      type: 'boolean' as const,
+      condition: { op: 'checked' as const },
+    };
+    const text = {
+      fieldId: FIELDS.text.id,
+      type: 'short_text' as const,
+      condition: { op: 'contains' as const, value: 'secret' },
+    };
+    expect(filterParam({ match: 'all', conditions: [text] })).toBeNull();
+    expect(filterParam({ match: 'any', conditions: [checked, text] })).toBe(
+      `any~${FIELDS.boolean.id}:boolean:checked`,
+    );
   });
 });
