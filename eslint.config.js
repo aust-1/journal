@@ -10,6 +10,9 @@ export default ts.config(
       '**/node_modules/',
       '**/.svelte-kit/',
       'apps/web/build/',
+      // Projets natifs : générés par Capacitor, avec une copie du build web.
+      'apps/mobile/android/',
+      'apps/mobile/ios/',
       'test-results/',
       'playwright-report/',
       '**/coverage/',

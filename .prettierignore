@@ -6,3 +6,7 @@ test-results/
 playwright-report/
 coverage/
 apps/server/drizzle/
+
+# Projets natifs : générés par Capacitor, avec une copie du build web.
+apps/mobile/android/
+apps/mobile/ios/

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">journal_</string>
+    <string name="title_activity_main">journal_</string>
+    <string name="package_name">fr.eliottroussille.journal</string>
+    <string name="custom_url_scheme">fr.eliottroussille.journal</string>
+</resources>
