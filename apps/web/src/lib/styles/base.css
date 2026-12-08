@@ -21,8 +21,11 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Bords de l'écran (barre d'état, encoche) : l'app Android dessine dessous (edge-to-edge) ;
+   le bas est géré par la navigation fixée. */
 body {
   margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   min-height: 100dvh;
   background: var(--er-bg);
   color: var(--er-text);
