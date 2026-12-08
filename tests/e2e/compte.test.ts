@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createInvite, totp } from './support.ts';
+import { totpStep } from '../../apps/server/src/security/totp.ts';
+import { createInvite, freshCode, saveAccount, totp } from './support.ts';
 
 // Parcours de bout en bout sur le vrai serveur : création du compte sur un premier appareil,
 // saisie synchronisée, connexion d'un second appareil qui retrouve tout, hors connexion compris.
@@ -54,10 +55,12 @@ test('crée le compte avec une invitation, et écrit la page du jour', async ({ 
   await page.getByRole('textbox', { name: 'Code' }).fill('000000');
   await page.getByRole('button', { name: 'Créer le compte' }).click();
   await expect(page.getByRole('alert')).toHaveText('Identifiant, mot de passe ou code incorrect.');
+  const step = totpStep(Date.now());
   await page.getByRole('textbox', { name: 'Code' }).fill(totp(totpSecret));
   await page.getByRole('button', { name: 'Créer le compte' }).click();
 
   await expect(page).toHaveURL('/');
+  saveAccount({ identifier: IDENTIFIER, password: PASSWORD, totpSecret, lastStep: step });
   await page.getByRole('textbox', { name: 'Journal' }).fill(TEXT);
   await page.getByRole('textbox', { name: 'Journal' }).blur();
   await synced(page);
@@ -74,7 +77,7 @@ test('un second appareil se connecte et retrouve la page, déchiffrée', async (
   await expect(page.getByRole('alert')).toHaveText('Identifiant, mot de passe ou code incorrect.');
 
   await page.getByLabel('Mot de passe').fill(PASSWORD);
-  await page.getByLabel("Code de l'application d'authentification").fill(totp(totpSecret, 1));
+  await page.getByLabel("Code de l'application d'authentification").fill(await freshCode());
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('textbox', { name: 'Journal' })).toHaveValue(TEXT, {

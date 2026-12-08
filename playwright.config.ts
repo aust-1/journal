@@ -11,7 +11,20 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
   // Les tests partagent un seul compte, sur un seul serveur.
   workers: 1,
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // compte.test.ts crée le seul compte du serveur ; les parcours s'y connectent ensuite.
+    {
+      name: 'compte',
+      testMatch: /(accueil|compte).test.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'parcours',
+      testMatch: /parcours.test.ts$/,
+      dependencies: ['compte'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
   webServer: {
     command: 'node tests/e2e/server.ts',
     url: 'http://localhost:4173/api/health',
