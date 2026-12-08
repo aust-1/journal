@@ -25,6 +25,7 @@
     plainExport,
   } from '#lib/data/exports.ts';
   import { dayList } from '#lib/data/journal.ts';
+  import { platform } from '#lib/platform/platform.ts';
 
   // Exports, entièrement sur l'appareil : CSV pour un tableur, JSON en clair (lisible) ou
   // chiffré (sauvegarde), et restauration d'un JSON.
@@ -33,13 +34,14 @@
   const stamp = (): string => new Date().toISOString().slice(0, 10);
   const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-  function download(name: string, content: string, type: string): void {
-    const url = URL.createObjectURL(new Blob([content], { type }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
+  /** Télécharge (web) ou partage (Capacitor) un export ; renvoie l'erreur à afficher. */
+  async function save(name: string, content: string, type: string): Promise<string> {
+    try {
+      await platform.saveFile({ name, content, type });
+      return '';
+    } catch (err) {
+      return describeError(err);
+    }
   }
 
   // CSV.
@@ -57,26 +59,28 @@
     return all.filter(test);
   });
 
-  function exportCsv(): void {
+  let csvError = $state('');
+
+  async function exportCsv(): Promise<void> {
     if (data === null) return;
     const csv = toCsv(days, [...data.fields.values()], { separator, bom, includeArchived });
-    download(`journal-${stamp()}.csv`, csv, 'text/csv;charset=utf-8');
+    csvError = await save(`journal-${stamp()}.csv`, csv, 'text/csv;charset=utf-8');
   }
 
   // JSON.
   let exportError = $state('');
 
-  function exportPlain(): void {
+  async function exportPlain(): Promise<void> {
     if (data === null) return;
     const file = JSON.stringify(plainExport(data, new Date()), null, 2);
-    download(`journal-${stamp()}.json`, file, 'application/json');
+    exportError = await save(`journal-${stamp()}.json`, file, 'application/json');
   }
 
   async function exportEncrypted(): Promise<void> {
     exportError = '';
     try {
       const file = JSON.stringify(await encryptedExport(session.db, new Date()));
-      download(`journal-chiffre-${stamp()}.json`, file, 'application/json');
+      exportError = await save(`journal-chiffre-${stamp()}.json`, file, 'application/json');
     } catch (err) {
       exportError =
         err instanceof ExportError
@@ -225,8 +229,9 @@
       <span>Inclure les champs archivés</span>
     </label>
     <button class="cta" type="button" onclick={exportCsv} disabled={data === null}>
-      Télécharger le CSV · {plural(days.length, 'jour', 'jours')}
+      {platform.native ? 'Partager' : 'Télécharger'} le CSV · {plural(days.length, 'jour', 'jours')}
     </button>
+    {#if csvError}<p class="error" role="alert">{csvError}</p>{/if}
   </section>
 
   <section aria-labelledby="json-title">

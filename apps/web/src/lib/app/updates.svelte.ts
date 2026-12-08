@@ -1,12 +1,15 @@
 // Mises à jour de l'application (décision 3) : le service worker installe une nouvelle version
 // en arrière-plan mais ne l'active jamais seul ; elle ne prend effet qu'avec mon accord.
+// L'application Capacitor embarque son code : elle se met à jour par une nouvelle APK.
+
+import { platform } from '#lib/platform/platform.ts';
 
 class Updates {
   /** Une nouvelle version attend mon accord. */
   waiting = $state.raw<ServiceWorker | null>(null);
 
   async register(): Promise<void> {
-    if (!('serviceWorker' in navigator)) return;
+    if (platform.native || !('serviceWorker' in navigator)) return;
     const registration = await navigator.serviceWorker.register('/service-worker.js', {
       type: import.meta.env.DEV ? 'module' : 'classic',
       updateViaCache: 'none',

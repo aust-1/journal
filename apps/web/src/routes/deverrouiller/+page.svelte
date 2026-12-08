@@ -26,7 +26,7 @@
     busy = true;
     error = '';
     try {
-      const opened = await unlock(session.db, await loadArgon2id(), password);
+      const opened = await unlock(session.db, await loadArgon2id(), password, session.retainKey);
       password = '';
       await session.open(opened);
       await goto(resolve('/'), { replace: true });

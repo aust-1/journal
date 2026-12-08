@@ -10,7 +10,6 @@ import {
   login,
   normaliseIdentifier,
   refreshAccount,
-  rememberKeys,
   resume,
   signOut,
   unlock,
@@ -18,6 +17,7 @@ import {
 import { getMeta } from './db.ts';
 import { describeSync, type Scheduler, SyncEngine, type SyncStatus } from './sync.ts';
 import { FIELD, PASSWORD, secondDevice, withAccount } from './testing.ts';
+import { browserVault } from './vault.ts';
 
 describe('création du compte et connexion', () => {
   it("crée le compte, garde le matériel local, et écrit réglages et nom d'appareil", async () => {
@@ -70,12 +70,13 @@ describe('création du compte et connexion', () => {
 
   it('rouvre sans mot de passe seulement si les clés ont été gardées', async () => {
     const { first, opened } = await withAccount();
-    expect(await resume(first.db)).toBeNull();
-    await rememberKeys(first.db, opened.keys, true);
-    const resumed = await resume(first.db);
+    const vault = browserVault(first.db);
+    expect(await resume(first.db, vault)).toBeNull();
+    await vault.saveKeys(opened.keys, null);
+    const resumed = await resume(first.db, vault);
     expect(resumed?.journal.state.deviceNames.size).toBe(1);
-    await rememberKeys(first.db, opened.keys, false);
-    expect(await resume(first.db)).toBeNull();
+    await vault.forgetKeys();
+    expect(await resume(first.db, vault)).toBeNull();
   });
 
   it('refuse de déverrouiller sans compte local', async () => {
@@ -122,6 +123,9 @@ describe('création du compte et connexion', () => {
     expect(ua('Mozilla/5.0 (iPhone; CPU iPhone OS 19) Version/19 Safari/605')).toBe('Safari · iOS');
     expect(ua('Mozilla/5.0 (Macintosh; Intel Mac OS X 15) Firefox/140')).toBe('Firefox · macOS');
     expect(ua('Mozilla/5.0 (X11; Linux x86_64) Firefox/140')).toBe('Firefox · Linux');
+    expect(ua('Mozilla/5.0 (Linux; Android 16; SM-S947B; wv) Chrome/130 Mobile Safari/537')).toBe(
+      'Application · Android',
+    );
     expect(ua('curl/8')).toBe('Navigateur · système inconnu');
     expect(normaliseIdentifier(' ÉLIOTT ')).toBe('éliott');
   });

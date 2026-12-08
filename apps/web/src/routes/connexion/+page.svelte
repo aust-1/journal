@@ -25,6 +25,7 @@
         password,
         totp: code.replace(/\s/g, ''),
         deviceName: defaultDeviceName(navigator.userAgent),
+        retainKey: session.retainKey,
       });
       password = '';
       await session.open(opened);

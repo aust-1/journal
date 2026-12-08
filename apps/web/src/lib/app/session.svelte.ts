@@ -1,18 +1,15 @@
 import type { DataKeys, Settings } from '@journal/core';
-import {
-  hasLocalAccount,
-  type Opened,
-  rememberKeys,
-  resume,
-  signOut as wipe,
-} from '#lib/data/account.ts';
+import { hasLocalAccount, type Opened, resume, signOut as wipe } from '#lib/data/account.ts';
 import { Api } from '#lib/data/api.ts';
 import { type JournalDb, openJournalDb } from '#lib/data/db.ts';
 import type { Journal, JournalState } from '#lib/data/journal.ts';
 import { SyncEngine, type SyncStatus } from '#lib/data/sync.ts';
+import { browserVault, nativeVault, type Vault } from '#lib/data/vault.ts';
+import { platform } from '#lib/platform/platform.ts';
 
 // État de l'application : verrouillée, ouverte, ou sans compte sur cet appareil. Tient le
-// journal déverrouillé et le moteur de synchro, et les relie aux événements du navigateur.
+// journal déverrouillé et le moteur de synchro, et les relie aux événements du navigateur
+// (ou de l'application Capacitor).
 
 export type Phase = 'loading' | 'signed_out' | 'locked' | 'open';
 
@@ -28,24 +25,42 @@ class Session {
   /** Stockage protégé de l'éviction par le navigateur (`navigator.storage.persist`). */
   persisted = $state<boolean | null>(null);
 
-  readonly api = new Api({ baseUrl: '', fetch: (input, init) => fetch(input, init) });
+  readonly api = new Api({
+    baseUrl: platform.apiBase,
+    fetch: (input, init) => fetch(input, init),
+    ...(platform.native ? { bearer: () => this.#token } : {}),
+  });
   db: JournalDb = openJournalDb();
   #engine: SyncEngine | null = null;
   #detach: (() => void)[] = [];
   #hiddenAt: number | null = null;
   #keys: DataKeys | null = null;
+  /** Octets de `data_key`, gardés en mémoire seulement si le coffre en a besoin (natif). */
+  #rawKey: Uint8Array | null = null;
+  /** Jeton Bearer (Capacitor) ; le web utilise un cookie `HttpOnly`. */
+  #token: string | null = null;
   /** Clés gardées sur l'appareil (verrouillage « jamais ») ; null tant que rien n'est décidé. */
   #remembered: boolean | null = null;
   #lastActivity = Date.now();
 
+  /** Les écrans de connexion demandent les octets de `data_key` quand le coffre en a besoin. */
+  get retainKey(): boolean {
+    return this.#vault().needsRawKey;
+  }
+
   async init(): Promise<void> {
-    if (!(await hasLocalAccount(this.db))) {
-      this.phase = 'signed_out';
-      return;
+    try {
+      if (!(await hasLocalAccount(this.db))) {
+        this.phase = 'signed_out';
+        return;
+      }
+      this.#token = await this.#vault().loadToken();
+      const resumed = await resume(this.db, this.#vault());
+      if (resumed === null) this.phase = 'locked';
+      else await this.open(resumed);
+    } finally {
+      platform.ready();
     }
-    const resumed = await resume(this.db);
-    if (resumed === null) this.phase = 'locked';
-    else await this.open(resumed);
   }
 
   /** Journal déverrouillé (création, connexion, déverrouillage) : démarre la synchro. */
@@ -57,7 +72,12 @@ class Session {
     this.data = journal.state;
     this.#engine = engine;
     this.#keys = opened.keys;
+    this.#rawKey = opened.rawKey ?? null;
     this.#remembered = null;
+    if (opened.token !== undefined) {
+      this.#token = opened.token;
+      await this.#vault().saveToken(opened.token);
+    }
     this.#lastActivity = Date.now();
     const active = (): void => {
       this.#lastActivity = Date.now();
@@ -70,7 +90,7 @@ class Session {
       }),
       engine.subscribe((s) => (this.sync = s)),
       listen(window, 'online', () => void engine.sync()),
-      listen(document, 'visibilitychange', () => this.#onVisibility()),
+      platform.onVisibility((visible) => this.#onVisibility(visible)),
       listen(window, 'pointerdown', active),
       listen(window, 'keydown', active),
       () => clearInterval(idle),
@@ -96,6 +116,8 @@ class Session {
   async signOut(): Promise<void> {
     this.close();
     await wipe(this.api, this.db);
+    await this.#vault().clear();
+    this.#token = null;
     this.db = openJournalDb();
     this.phase = 'signed_out';
   }
@@ -106,12 +128,20 @@ class Session {
     this.#engine?.stop();
     this.#engine = null;
     this.#keys = null;
+    this.#rawKey?.fill(0);
+    this.#rawKey = null;
     this.journal = null;
     this.data = null;
   }
 
-  #onVisibility(): void {
-    if (document.visibilityState === 'hidden') {
+  #vault(): Vault {
+    return platform.secureStore === null
+      ? browserVault(this.db)
+      : nativeVault(platform.secureStore);
+  }
+
+  #onVisibility(visible: boolean): void {
+    if (!visible) {
       this.#hiddenAt = Date.now();
       return;
     }
@@ -133,7 +163,9 @@ class Session {
     const remember = settings.lockAfterMinutes === null;
     if (this.#keys !== null && this.#remembered !== remember) {
       this.#remembered = remember;
-      await rememberKeys(this.db, this.#keys, remember);
+      const vault = this.#vault();
+      if (remember) await vault.saveKeys(this.#keys, this.#rawKey);
+      else await vault.forgetKeys();
     }
     const root = document.documentElement;
     if (settings.theme === 'system') delete root.dataset['theme'];

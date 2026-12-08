@@ -154,9 +154,15 @@ L'ordre des champs vient de `position`, chiffrée, pas de l'identifiant.
   dérivées `enc_key` (AES-GCM) et `id_key` (HMAC), elles aussi non extractibles. Si le
   verrouillage local est désactivé, ces deux `CryptoKey` sont conservées dans IndexedDB
   (clonage structuré, toujours non extractibles) : l'app s'ouvre sans mot de passe.
-- **Capacitor (Android)** : `data_key` est conservée dans le stockage sécurisé natif (Android
-  Keystore, plugin `@aparajita/capacitor-secure-storage`, choix à confirmer au lot 6), puis
-  importée en non extractible au lancement. Le jeton d'appareil y est aussi.
+- **Capacitor (Android)** : si le verrouillage local est désactivé, les octets de `data_key`
+  sont conservés dans le stockage sécurisé natif (plugin `capacitor-secure-storage-plugin` :
+  valeurs chiffrées par une clé AES du Keystore Android), puis importés en non extractible au
+  lancement. Le jeton d'appareil (Bearer) y est aussi, jamais dans IndexedDB. Le Keystore ne
+  range que des chaînes : contrairement au web, les octets de `data_key` restent en mémoire
+  tant que le journal est ouvert, pour être réenregistrés si le réglage change ; ils sont
+  effacés au verrouillage. `@aparajita/capacitor-secure-storage`, envisagé d'abord, n'existe
+  pas pour Capacitor 9. Sauvegarde cloud et transfert d'appareil à appareil sont désactivés
+  (`allowBackup="false"`, `data_extraction_rules.xml`).
 - **Verrouillage local** (option, délai d'inactivité réglable) : les clés ne sont plus
   persistées ; seules l'enveloppe « password » et les paramètres sont gardés localement, et
   le déverrouillage hors ligne redemande le **mot de passe** (Argon2id, ~1 s). Un code court

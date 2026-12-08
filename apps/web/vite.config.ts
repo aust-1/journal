@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { API_ORIGIN } from './src/lib/platform/origin.ts';
 
 export default defineConfig({
   plugins: [
@@ -25,7 +26,8 @@ export default defineConfig({
           // Argon2id (libsodium) est du WebAssembly : 'wasm-unsafe-eval' en permet la compilation,
           // sans autoriser eval() en JavaScript.
           'script-src': ['self', 'wasm-unsafe-eval'],
-          'connect-src': ['self'],
+          // L'app Capacitor (origine https://localhost) appelle l'API sur son domaine.
+          'connect-src': ['self', API_ORIGIN],
           'img-src': ['self', 'data:'],
           'style-src': ['self', 'unsafe-inline'],
           'font-src': ['self'],

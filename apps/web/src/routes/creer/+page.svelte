@@ -122,6 +122,7 @@
         totpSecret,
         totp: code.replace(/\s/g, ''),
         deviceName: defaultDeviceName(navigator.userAgent),
+        retainKey: session.retainKey,
       });
       recoveryKey = '';
       await session.open(opened);

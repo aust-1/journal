@@ -21,6 +21,7 @@ import {
 import type { Api } from './api.ts';
 import { type AccountMaterial, getMeta, type JournalDb, setMeta } from './db.ts';
 import { Journal } from './journal.ts';
+import type { Vault } from './vault.ts';
 
 // Opérations de compte côté client (ADR 0002) : création, connexion, déverrouillage hors
 // connexion, déconnexion. Le mot de passe ne quitte jamais l'appareil ; `data_key` n'existe
@@ -59,9 +60,16 @@ export interface Opened {
   readonly keys: DataKeys;
   /** Jeton Bearer à ranger dans le stockage sécurisé (Capacitor) ; absent sur le web. */
   readonly token?: string | undefined;
+  /** Octets de `data_key`, rendus seulement sur demande (`retainKey`, stockage natif). */
+  readonly rawKey?: Uint8Array<ArrayBuffer> | undefined;
 }
 
-export interface SetupInput {
+/** Garder les octets de `data_key` après l'ouverture (voir `Vault.needsRawKey`). */
+interface RetainKey {
+  readonly retainKey?: boolean;
+}
+
+export interface SetupInput extends RetainKey {
   readonly invite: string;
   readonly identifier: string;
   readonly prepared: PreparedAccount;
@@ -109,10 +117,15 @@ export async function setupAccount(
     deviceId: session.deviceId,
     name: input.deviceName,
   });
-  return { journal, keys, token: session.token };
+  return {
+    journal,
+    keys,
+    token: session.token,
+    rawKey: input.retainKey === true ? prepared.dataKey.slice() : undefined,
+  };
 }
 
-export interface LoginInput {
+export interface LoginInput extends RetainKey {
   readonly identifier: string;
   readonly password: string;
   readonly totp: string;
@@ -140,7 +153,7 @@ export async function login(
   const wrappedPassword = wrappedKeySchema.parse(session.wrappedPassword);
   const dataKey = await unwrapDataKey(derived.wrapKey, wrappedPassword, 'password');
   const keys = await importDataKeys(dataKey, FIRST_KID);
-  dataKey.fill(0);
+  const rawKey = keep(dataKey, input.retainKey === true);
   const journal = await initialise(
     db,
     keys,
@@ -157,7 +170,7 @@ export async function login(
     deviceId: session.deviceId,
     name: input.deviceName,
   });
-  return { journal, keys, token: session.token };
+  return { journal, keys, token: session.token, rawKey };
 }
 
 /**
@@ -168,6 +181,7 @@ export async function unlock(
   db: JournalDb,
   argon2id: Argon2idFn,
   password: string,
+  retainKey = false,
 ): Promise<Opened> {
   const [account, deviceId] = await Promise.all([getMeta(db, 'account'), getMeta(db, 'deviceId')]);
   if (account === undefined || deviceId === undefined) throw new Error('aucun compte local');
@@ -179,29 +193,26 @@ export async function unlock(
   );
   const dataKey = await unwrapDataKey(derived.wrapKey, account.wrappedPassword, 'password');
   const keys = await importDataKeys(dataKey, FIRST_KID);
-  dataKey.fill(0);
-  return { journal: await Journal.open(db, keys, deviceId), keys };
+  const rawKey = keep(dataKey, retainKey);
+  return { journal: await Journal.open(db, keys, deviceId), keys, rawKey };
 }
 
 /** Rouvre sans mot de passe si les clés ont été gardées (verrouillage local désactivé). */
-export async function resume(db: JournalDb): Promise<Opened | null> {
-  const [row, deviceId] = await Promise.all([db.keys.get('data'), getMeta(db, 'deviceId')]);
-  if (row === undefined || deviceId === undefined) return null;
-  const keys: DataKeys = { kid: row.kid, enc: row.enc, ids: row.ids };
-  return { journal: await Journal.open(db, keys, deviceId), keys };
+export async function resume(db: JournalDb, vault: Vault): Promise<Opened | null> {
+  const [stored, deviceId] = await Promise.all([vault.loadKeys(), getMeta(db, 'deviceId')]);
+  if (stored === null || deviceId === undefined) return null;
+  const { keys, raw } = stored;
+  return { journal: await Journal.open(db, keys, deviceId), keys, rawKey: raw ?? undefined };
 }
 
-/**
- * Garde les clés (non extractibles) dans IndexedDB pour rouvrir sans mot de passe, ou les
- * efface quand le verrouillage local est activé.
- */
-export async function rememberKeys(
-  db: JournalDb,
-  keys: DataKeys,
-  remember: boolean,
-): Promise<void> {
-  if (remember) await db.keys.put({ slot: 'data', kid: keys.kid, enc: keys.enc, ids: keys.ids });
-  else await db.keys.delete('data');
+/** Rend les octets de `data_key` si demandé, sinon les efface. */
+function keep(
+  dataKey: Uint8Array<ArrayBuffer>,
+  retain: boolean,
+): Uint8Array<ArrayBuffer> | undefined {
+  if (retain) return dataKey;
+  dataKey.fill(0);
+  return undefined;
 }
 
 export async function hasLocalAccount(db: JournalDb): Promise<boolean> {
@@ -241,17 +252,22 @@ export async function signOut(api: Api, db: JournalDb): Promise<void> {
   await db.delete();
 }
 
-/** Nom proposé pour l'appareil (modifiable dans les réglages) : navigateur et système. */
+/**
+ * Nom proposé pour l'appareil (modifiable dans les réglages) : navigateur et système. La
+ * WebView Android (`; wv)`) est l'application Capacitor.
+ */
 export function defaultDeviceName(userAgent: string): string {
-  const browser = /Edg\//.test(userAgent)
-    ? 'Edge'
-    : /Firefox\//.test(userAgent)
-      ? 'Firefox'
-      : /Chrome\//.test(userAgent)
-        ? 'Chrome'
-        : /Safari\//.test(userAgent)
-          ? 'Safari'
-          : 'Navigateur';
+  const browser = /; wv\)/.test(userAgent)
+    ? 'Application'
+    : /Edg\//.test(userAgent)
+      ? 'Edge'
+      : /Firefox\//.test(userAgent)
+        ? 'Firefox'
+        : /Chrome\//.test(userAgent)
+          ? 'Chrome'
+          : /Safari\//.test(userAgent)
+            ? 'Safari'
+            : 'Navigateur';
   const os = /Android/.test(userAgent)
     ? 'Android'
     : /iPhone|iPad/.test(userAgent)
