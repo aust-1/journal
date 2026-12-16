@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { MAX_DRIFT_MS } from '@journal/core';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { envelope, harness } from '../test/harness.ts';
 import { APPLIED_RETENTION_MS, MAX_BODY_BYTES, MAX_CHANGES, PAGE_SIZE } from './sync.ts';
@@ -104,7 +104,7 @@ describe('/api/sync', () => {
     expect(dup.items).toEqual([]);
   });
 
-  it('pagine par 500, enregistrements et conflits mêlés dans l’ordre', async () => {
+  it("pagine par 500, enregistrements et conflits mêlés dans l'ordre", async () => {
     const { sync, change, h, deviceId } = await connected();
     const all = Array.from({ length: MAX_CHANGES }, (_, i) =>
       change({ id: `c-${i}`, hlc: h.hlc(deviceId, h.now(), i) }),
